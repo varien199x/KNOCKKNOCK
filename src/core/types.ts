@@ -1,0 +1,184 @@
+export type AttackMode = 'ghost' | 'storm' | 'edge' | 'fringe' | 'glitch' | 'mask';
+
+export const ATTACK_MODES: readonly AttackMode[] = [
+  'ghost',
+  'storm',
+  'edge',
+  'fringe',
+  'glitch',
+  'mask'
+] as const;
+
+export interface ModeMeta {
+  readonly id: AttackMode;
+  readonly code: string;
+  readonly name: string;
+  readonly shortDesc: string;
+  readonly threatPosture: string;
+  readonly bitPlane: number | 'bits 1-0';
+  readonly hasSlider: boolean;
+  readonly sliderLabel?: string;
+  readonly sliderDefault: number;
+  readonly sliderUnit?: string;
+  readonly requiresGuest: boolean;
+}
+
+export const MODE_CATALOG: Record<AttackMode, ModeMeta> = {
+  ghost: {
+    id: 'ghost',
+    code: 'M1',
+    name: 'Ghost Byte',
+    shortDesc: 'Invisible bit-0 embed across a key-shuffled channel permutation.',
+    threatPosture: 'Imperceptible to the eye; detectable by plane-0 LSB histograms.',
+    bitPlane: 0,
+    hasSlider: false,
+    sliderDefault: 1,
+    requiresGuest: false
+  },
+  storm: {
+    id: 'storm',
+    code: 'M2',
+    name: 'Adversarial Storm',
+    shortDesc: 'Deterministic noise wash seeded by key, then bit-0 keyed payload embed.',
+    threatPosture: 'Whole-frame plane-0 scramble resembles adversarial perturbation residue.',
+    bitPlane: 0,
+    hasSlider: true,
+    sliderLabel: 'Storm Amplitude',
+    sliderDefault: 1,
+    sliderUnit: 'lv',
+    requiresGuest: false
+  },
+  edge: {
+    id: 'edge',
+    code: 'M3',
+    name: 'Edge Camo',
+    shortDesc: 'Quantized Sobel gradient ranking targets high-frequency edges first.',
+    threatPosture: 'Flat regions remain untouched when payload fits inside top 35% edges.',
+    bitPlane: 0,
+    hasSlider: false,
+    sliderDefault: 1,
+    requiresGuest: false
+  },
+  fringe: {
+    id: 'fringe',
+    code: 'M4',
+    name: 'Spectral Fringe',
+    shortDesc: 'Chromatic R/B horizontal split with payload hidden in bit-plane 2.',
+    threatPosture: 'Leaves plane-0 untouched; bypasses naive plane-0 LSB scanners.',
+    bitPlane: 2,
+    hasSlider: true,
+    sliderLabel: 'Chromatic Split',
+    sliderDefault: 6,
+    sliderUnit: 'px',
+    requiresGuest: false
+  },
+  glitch: {
+    id: 'glitch',
+    code: 'M5',
+    name: 'Datamosh Veil',
+    shortDesc: 'Key-seeded band shifts and channel rotations masking a bit-0 payload.',
+    threatPosture: 'Loud glitch camouflage discourages casual bit-plane inspection.',
+    bitPlane: 0,
+    hasSlider: true,
+    sliderLabel: 'Glitch Intensity',
+    sliderDefault: 6,
+    sliderUnit: 'lv',
+    requiresGuest: false
+  },
+  mask: {
+    id: 'mask',
+    code: 'M6',
+    name: 'Double Exposure',
+    shortDesc: 'Buries a full second image inside the lowest 2 bits of every RGB channel.',
+    threatPosture: 'Carries a 2-bpp visual shadow; revealed via level-stretched extraction.',
+    bitPlane: 'bits 1-0',
+    hasSlider: false,
+    sliderDefault: 1,
+    requiresGuest: true
+  }
+};
+
+export interface PixelBuffer {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+}
+
+export type StegoErrorCode =
+  | 'EMPTY_MESSAGE'
+  | 'CAPACITY_EXCEEDED'
+  | 'WRONG_MODE'
+  | 'MAGIC_MISMATCH'
+  | 'WRONG_KEY'
+  | 'CORRUPT_LENGTH'
+  | 'PAYLOAD_TRUNCATED'
+  | 'MISSING_GUEST'
+  | 'INVALID_IMAGE'
+  | 'IMAGE_TOO_LARGE'
+  | 'TEXT_UNSUPPORTED_IN_MASK';
+
+export interface StegoErrorDetails {
+  neededBits?: number;
+  capacityBits?: number;
+  detectedMode?: AttackMode;
+  declaredLength?: number;
+}
+
+export class StegoError extends Error {
+  readonly code: StegoErrorCode;
+  readonly details: StegoErrorDetails;
+
+  constructor(code: StegoErrorCode, message: string, details: StegoErrorDetails = {}) {
+    super(message);
+    this.name = 'StegoError';
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface EmbedOptions {
+  mode: AttackMode;
+  key: string;
+  message?: string;
+  slider?: number;
+  guest?: PixelBuffer;
+}
+
+export interface EmbedStats {
+  psnr: number; // Infinity when identical
+  maxChannelDelta: number;
+  alteredPixels: number;
+  totalPixels: number;
+  alteredPercent: number;
+  capacityBytes: number;
+  capacityBits: number;
+  usedBits: number;
+  payloadBytes: number;
+  guestWidth?: number;
+  guestHeight?: number;
+  elapsedMs: number;
+  edgePurityTop35?: boolean;
+}
+
+export interface EmbedResult {
+  output: PixelBuffer;
+  /** Cover buffer after cover transform (for diff against original cover, we compare original vs output) */
+  stats: EmbedStats;
+}
+
+export interface TextDecodeResult {
+  kind: 'text';
+  mode: AttackMode;
+  text: string;
+  byteLength: number;
+  elapsedMs: number;
+}
+
+export interface ImageDecodeResult {
+  kind: 'image';
+  mode: 'mask';
+  image: PixelBuffer;
+  elapsedMs: number;
+}
+
+export type DecodeResult = TextDecodeResult | ImageDecodeResult;

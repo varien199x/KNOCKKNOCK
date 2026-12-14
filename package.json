@@ -1,0 +1,33 @@
+{
+  "name": "spectre-stego",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SPECTRE//STEGO — Client-side steganographic payload injector, forensic analyzer, and recovery suite (VG v1 protocol)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:gates": "vitest run tests/gates",
+    "test:e2e": "playwright test",
+    "test:all": "npm run typecheck && npm run test && npm run build && npm run test:e2e",
+    "bench": "vitest run tests/gates/gate-e-perf.test.ts",
+    "golden:generate": "tsx scripts/generate-golden.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "fast-check": "^3.23.2",
+    "playwright": "^1.51.1",
+    "pngjs": "^7.0.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.2",
+    "vitest": "^3.0.9"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "version": "VG-v1",
+  "fixture": "fixtures/parrot.png",
+  "guestFixture": "fixtures/guest.png",
+  "fixtureSha256": "82844d67fef73ac1c7ed0d435520d4df3a77c673f9a35f948ce84b1aac5bc9ce",
+  "guestSha256": "2158f9bf7872c9305d7cbe0c18073d9be71726563fe5117d1f9b2f83173b5698",
+  "key": "nightcity-2077",
+  "message": "MEET AT SECTOR 7.",
+  "vectors": {
+    "ghost": {
+      "mode": "ghost",
+      "slider": 1,
+      "sha256": "74d1ef7458c78c5e166ca40bd8609273f9f69b7a65234d0b163c08da397bc908",
+      "psnr": 87.5935,
+      "maxChannelDelta": 1
+    },
+    "storm": {
+      "mode": "storm",
+      "slider": 1,
+      "sha256": "a371af65d0042336ae933e6497ade9ba1a2d3ee38b01dd65f15ac0ccf7b802bc",
+      "psnr": 48.1303,
+      "maxChannelDelta": 2
+    },
+    "edge": {
+      "mode": "edge",
+      "slider": 1,
+      "sha256": "eeb0d6785c5be6c4e857615ce8e8c8450d04358cb27901f9d1604ff6258b874e",
+      "psnr": 88.2225,
+      "maxChannelDelta": 1
+    },
+    "fringe": {
+      "mode": "fringe",
+      "slider": 6,
+      "sha256": "1104548b43e48be28f8eb558ea40a7fbbc1d3c6912c0db80662f0a6e0fef27d3",
+      "psnr": 22.4197,
+      "maxChannelDelta": 230
+    },
+    "glitch": {
+      "mode": "glitch",
+      "slider": 6,
+      "sha256": "8ae03167600e2dd6dd64aa4df9a47ca0703b92add4af1939a62f527b418e71ce",
+      "psnr": 11.4604,
+      "maxChannelDelta": 224
+    },
+    "mask": {
+      "mode": "mask",
+      "slider": 1,
+      "sha256": "f86b0f39a1eba2f927c52f84c5db7f02350c921c05b68725b31ae63415008106",
+      "psnr": 43.6058,
+      "maxChannelDelta": 3
+    }
+  }
+}
