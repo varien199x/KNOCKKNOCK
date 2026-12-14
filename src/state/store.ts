@@ -1,17 +1,29 @@
 import { SLIDER_MAX, SLIDER_MIN } from '../core/constants.ts';
-import { ATTACK_MODES, MODE_CATALOG, type AttackMode } from '../core/types.ts';
+import {
+  ATTACK_MODES,
+  MODE_CATALOG,
+  type AttackMode,
+  type ProtocolVersion
+} from '../core/types.ts';
 
-const STORAGE_KEY = 'spectre_stego_prefs_v1';
+export const STORAGE_KEY = 'spectre_stego_prefs_v1';
 
 export type ThemeMode = 'dark' | 'light';
 
 /**
- * Persisted preferences (US-10): ONLY key, mode, sliders, and theme are persisted.
- * Messages and images are NEVER stored in localStorage or sessionStorage.
+ * Persisted preferences (A5 / US-10):
+ *  - Mode, sliders, theme, protocolVersion, and export OPSEC preference persist in localStorage.
+ *  - Passphrase (`key`) is NOT persisted by default (volatile RAM only) because localStorage
+ *    is readable by browser extensions with storage permissions. Users must explicitly opt in
+ *    via `rememberKey: true` to persist their passphrase.
+ *  - Messages and images are NEVER stored.
  */
 export interface PersistedPrefs {
   mode: AttackMode;
   key: string;
+  rememberKey: boolean;
+  opsecFilename: boolean;
+  protocolVersion: ProtocolVersion;
   sliders: Record<AttackMode, number>;
   theme: ThemeMode;
 }
@@ -31,6 +43,9 @@ export function getDefaultPrefs(): PersistedPrefs {
   return {
     mode: 'ghost',
     key: '',
+    rememberKey: false,
+    opsecFilename: true,
+    protocolVersion: 'v2',
     sliders: defaultSliders(),
     theme: 'dark'
   };
@@ -45,7 +60,11 @@ export function loadPrefs(): PersistedPrefs {
     const parsed = JSON.parse(raw) as Partial<PersistedPrefs>;
     const mode =
       parsed.mode && ATTACK_MODES.includes(parsed.mode) ? parsed.mode : defaults.mode;
-    const key = typeof parsed.key === 'string' ? parsed.key : '';
+    const rememberKey = parsed.rememberKey === true;
+    const key = rememberKey && typeof parsed.key === 'string' ? parsed.key : '';
+    const opsecFilename =
+      typeof parsed.opsecFilename === 'boolean' ? parsed.opsecFilename : defaults.opsecFilename;
+    const protocolVersion: ProtocolVersion = parsed.protocolVersion === 'v1' ? 'v1' : 'v2';
     const theme: ThemeMode = parsed.theme === 'light' ? 'light' : 'dark';
     const sliders = defaultSliders();
     if (parsed.sliders && typeof parsed.sliders === 'object') {
@@ -56,7 +75,7 @@ export function loadPrefs(): PersistedPrefs {
         }
       }
     }
-    return { mode, key, sliders, theme };
+    return { mode, key, rememberKey, opsecFilename, protocolVersion, sliders, theme };
   } catch {
     return defaults;
   }
@@ -67,7 +86,11 @@ export function savePrefs(prefs: PersistedPrefs): void {
     if (typeof localStorage === 'undefined') return;
     const safePayload: PersistedPrefs = {
       mode: prefs.mode,
-      key: prefs.key,
+      // Strict OPSEC: never write passphrase to localStorage unless user explicitly opted in
+      key: prefs.rememberKey ? prefs.key : '',
+      rememberKey: prefs.rememberKey,
+      opsecFilename: prefs.opsecFilename,
+      protocolVersion: prefs.protocolVersion,
       sliders: prefs.sliders,
       theme: prefs.theme
     };

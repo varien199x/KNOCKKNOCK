@@ -2,7 +2,7 @@ import './styles/main.css';
 
 import { computeWireBitsForMessage } from './core/codec/header.ts';
 import { computeTextCapacityBytes } from './core/embed/index.ts';
-import { MODE_CATALOG, type AttackMode } from './core/types.ts';
+import { MODE_CATALOG, type AttackMode, type ProtocolVersion } from './core/types.ts';
 import { loadPrefs, savePrefs, type PersistedPrefs } from './state/store.ts';
 import { STRINGS } from './strings.ts';
 import { createDecoderPanel } from './ui/decoderpanel.ts';
@@ -148,11 +148,6 @@ function mountApp(): void {
         const ingested = await ingestImageFile(file, { downsample: true });
         coverImage = ingested;
         coverDropzone.showLoaded(ingested);
-        const capBytes = computeTextCapacityBytes(
-          ingested.buffer.width,
-          ingested.buffer.height
-        );
-        coverMeta.textContent = `${ingested.buffer.width}×${ingested.buffer.height} | ${capBytes.toLocaleString('en-US')} B MAX TEXT`;
         outputLab.reset();
         syncInjectState();
       } catch (err) {
@@ -190,7 +185,6 @@ function mountApp(): void {
     savePrefs(prefs);
     modeSelector.setActive(nextMode);
     decoderPanel.syncPrefs(prefs.mode, prefs.key);
-    // Pulse cover dropzone once if storm/glitch selected before cover (§6.4)
     if (!coverImage && (nextMode === 'storm' || nextMode === 'glitch')) {
       coverDropzone.pulse();
     }
@@ -252,7 +246,38 @@ function mountApp(): void {
   payloadH2.id = 'payload-heading';
   payloadH2.className = 'panel-title';
   payloadH2.textContent = STRINGS.inject.payloadHeading;
-  payloadHeader.appendChild(payloadH2);
+
+  const protoSelectWrap = document.createElement('div');
+  protoSelectWrap.style.display = 'inline-flex';
+  protoSelectWrap.style.alignItems = 'center';
+  protoSelectWrap.style.gap = '0.45rem';
+  const protoLabel = document.createElement('label');
+  protoLabel.htmlFor = 'protocol-version-select';
+  protoLabel.className = 'panel-meta';
+  protoLabel.textContent = STRINGS.inject.protocolLabel;
+  const protoSelect = document.createElement('select');
+  protoSelect.id = 'protocol-version-select';
+  protoSelect.className = 'select-input';
+  protoSelect.style.width = 'auto';
+  protoSelect.style.padding = '0.28rem 0.5rem';
+  protoSelect.style.fontSize = '0.74rem';
+  protoSelect.dataset.testid = 'protocol-version-select';
+
+  const optV2 = document.createElement('option');
+  optV2.value = 'v2';
+  optV2.textContent = 'VG v2 · AES-256-GCM + PBKDF2 600k';
+  const optV1 = document.createElement('option');
+  optV1.value = 'v1';
+  optV1.textContent = 'VG v1 · Legacy (Unauthenticated)';
+  protoSelect.append(optV2, optV1);
+  protoSelect.value = prefs.protocolVersion;
+  protoSelect.addEventListener('change', () => {
+    prefs.protocolVersion = protoSelect.value as ProtocolVersion;
+    savePrefs(prefs);
+    syncInjectState();
+  });
+  protoSelectWrap.append(protoLabel, protoSelect);
+  payloadHeader.append(payloadH2, protoSelectWrap);
 
   const msgField = document.createElement('div');
   msgField.className = 'field';
@@ -325,11 +350,28 @@ function mountApp(): void {
 
   keyRow.append(keyInput, revealKeyBtn);
 
+  // Opt-in passphrase persistence checkbox (default unchecked — A5 OPSEC)
+  const rememberLabel = document.createElement('label');
+  rememberLabel.className = 'checkbox-row';
+  const rememberCheckbox = document.createElement('input');
+  rememberCheckbox.type = 'checkbox';
+  rememberCheckbox.id = 'remember-key-checkbox';
+  rememberCheckbox.dataset.testid = 'remember-key-checkbox';
+  rememberCheckbox.checked = prefs.rememberKey;
+  rememberCheckbox.addEventListener('change', () => {
+    prefs.rememberKey = rememberCheckbox.checked;
+    savePrefs(prefs);
+  });
+  rememberLabel.append(
+    rememberCheckbox,
+    document.createTextNode(STRINGS.inject.rememberKeyLabel)
+  );
+
   const keyHint = document.createElement('span');
   keyHint.className = 'field-hint';
   keyHint.textContent = STRINGS.inject.keyHint;
 
-  keyField.append(keyLabel, keyRow, keyHint);
+  keyField.append(keyLabel, keyRow, rememberLabel, keyHint);
 
   const injectError = document.createElement('div');
   injectError.className = 'inline-error hidden';
@@ -363,7 +405,13 @@ function mountApp(): void {
   );
 
   // 04 / Output Lab
-  const outputLab = createOutputLab();
+  const outputLab = createOutputLab({
+    initialOpsecFilename: prefs.opsecFilename,
+    onOpsecFilenameChange: (enabled) => {
+      prefs.opsecFilename = enabled;
+      savePrefs(prefs);
+    }
+  });
 
   injectView.append(coverPanel, stylePanel, payloadPanel, outputLab.element);
 
@@ -415,14 +463,25 @@ function mountApp(): void {
   function syncInjectState(): void {
     const mode = prefs.mode;
     const meta = MODE_CATALOG[mode];
+    const ver = prefs.protocolVersion;
 
     styleMeta.textContent = meta.threatPosture;
     strengthSlider.sync(mode, prefs.sliders[mode]);
+
+    if (coverImage) {
+      const capBytes = computeTextCapacityBytes(
+        coverImage.buffer.width,
+        coverImage.buffer.height,
+        ver
+      );
+      coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | ${capBytes.toLocaleString('en-US')} B MAX TEXT (${ver.toUpperCase()})`;
+    }
 
     const isMask = meta.requiresGuest;
     guestWrap.classList.toggle('hidden', !isMask);
     msgField.classList.toggle('hidden', isMask);
     keyField.classList.toggle('hidden', isMask);
+    protoSelectWrap.classList.toggle('hidden', isMask);
 
     injectError.textContent = '';
     injectError.classList.add('hidden');
@@ -442,16 +501,17 @@ function mountApp(): void {
     maskModeNote.classList.add('hidden');
 
     const msg = msgTextarea.value;
-    const { payloadBytes, totalBits } = computeWireBitsForMessage(msg);
+    const { payloadBytes, totalBits } = computeWireBitsForMessage(msg, ver);
     const capacityBits = coverImage
-      ? coverImage.buffer.width * coverImage.buffer.height * 3
+      ? computeTextCapacityBytes(coverImage.buffer.width, coverImage.buffer.height, ver) * 8 +
+        (ver === 'v2' ? 54 * 8 : 5 * 8)
       : 0;
     const isOver = coverImage !== null && payloadBytes > 0 && totalBits > capacityBits;
 
     if (coverImage) {
       msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} / ${capacityBits.toLocaleString('en-US')} bits)`;
     } else {
-      msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} bits w/ header)`;
+      msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} bits w/ ${ver.toUpperCase()} overhead)`;
     }
     msgMeter.classList.toggle('is-over', isOver);
 
@@ -481,7 +541,7 @@ function mountApp(): void {
     spin.className = 'spinner';
     spin.setAttribute('aria-hidden', 'true');
     runBtn.append(spin, document.createTextNode(STRINGS.inject.runningCta));
-    runStatus.textContent = `Running ${MODE_CATALOG[mode].name}...`;
+    runStatus.textContent = `Running ${MODE_CATALOG[mode].name} (${prefs.protocolVersion.toUpperCase()})...`;
 
     try {
       const result = await runEmbedAsync(coverImage.buffer, {
@@ -489,6 +549,7 @@ function mountApp(): void {
         key: prefs.key,
         message: isMask ? undefined : msgTextarea.value,
         slider: prefs.sliders[mode],
+        protocolVersion: prefs.protocolVersion,
         guest: isMask ? guestImage?.buffer : undefined
       });
       outputLab.showResult({
@@ -497,7 +558,7 @@ function mountApp(): void {
         output: result.output,
         stats: result.stats
       });
-      runStatus.textContent = `Done (${result.stats.elapsedMs.toFixed(1)} ms)`;
+      runStatus.textContent = `Done (${result.stats.protocolVersion.toUpperCase()}, ${result.stats.elapsedMs.toFixed(1)} ms)`;
     } catch (err) {
       injectError.textContent =
         err instanceof Error ? err.message : 'Embedding failed unexpectedly';

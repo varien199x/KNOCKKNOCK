@@ -1,11 +1,12 @@
 import {
+  VG2_OVERHEAD_BYTES,
   VG_HEADER_BITS,
   VG_HEADER_BYTES,
   VG_MAGIC_0,
   VG_MAGIC_1,
   VG_MAX_PAYLOAD_BYTES
 } from '../constants.ts';
-import { StegoError } from '../types.ts';
+import { StegoError, type ProtocolVersion } from '../types.ts';
 import { xorMask } from './mask.ts';
 import { STRINGS } from '../../strings.ts';
 
@@ -21,16 +22,20 @@ export function decodeUtf8Strict(bytes: Uint8Array): string {
 }
 
 /**
- * Computes total VG v1 wire bits required for a UTF-8 message string: (5 + L) * 8.
+ * Computes total wire bits required for a UTF-8 message string under VG v2 (default) or VG v1.
  */
-export function computeWireBitsForMessage(message: string): {
+export function computeWireBitsForMessage(
+  message: string,
+  version: ProtocolVersion = 'v2'
+): {
   payloadBytes: number;
   totalBits: number;
 } {
   const payloadBytes = textEncoder.encode(message).length;
+  const overhead = version === 'v2' ? VG2_OVERHEAD_BYTES : VG_HEADER_BYTES;
   return {
     payloadBytes,
-    totalBits: (VG_HEADER_BYTES + payloadBytes) * 8
+    totalBits: (overhead + payloadBytes) * 8
   };
 }
 
@@ -83,10 +88,11 @@ export interface ParsedWireHeader {
 }
 
 /**
- * Validates the 5-byte VG v1 header (§7.1):
- *  - magic === 0x56 0x47
- *  - 0 < L <= 5,000,000
- *  - (5 + L) * 8 <= capacityBits
+ * Validates the 5-byte VG v1 header (§7.1) with exact non-overlapping error taxonomy (E4):
+ *  - capacity < 40 bits       -> PAYLOAD_TRUNCATED (errPayloadTruncated)
+ *  - magic !== 0x56 0x47      -> MAGIC_MISMATCH    (errMagicMismatch)
+ *  - L === 0 or L > 5,000,000 -> CORRUPT_LENGTH    (errCorruptLength)
+ *  - (5 + L) * 8 > capacity   -> PAYLOAD_TRUNCATED (errPayloadTruncated)
  */
 export function parseWireHeader(
   headerBytes: Uint8Array,
@@ -114,7 +120,7 @@ export function parseWireHeader(
   }
 
   if (totalBits > capacityBits) {
-    throw new StegoError('PAYLOAD_TRUNCATED', STRINGS.decode.errCorruptLength, {
+    throw new StegoError('PAYLOAD_TRUNCATED', STRINGS.decode.errPayloadTruncated, {
       declaredLength: payloadLength,
       neededBits: totalBits,
       capacityBits

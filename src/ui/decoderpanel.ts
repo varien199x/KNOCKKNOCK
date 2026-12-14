@@ -233,11 +233,14 @@ export function createDecoderPanel(
 
       if (res.kind === 'text') {
         lastRecoveredText = res.text;
-        outputMeta.textContent = `RECOVERED ${res.byteLength.toLocaleString('en-US')} BYTES (${MODE_CATALOG[res.mode].name}) IN ${res.elapsedMs.toFixed(1)} ms`;
+        const authBadge = res.authenticated
+          ? 'VG v2 AUTHENTICATED (AES-256-GCM)'
+          : 'VG v1 LEGACY (UNAUTHENTICATED)';
+        outputMeta.textContent = `RECOVERED ${res.byteLength.toLocaleString('en-US')} B · ${MODE_CATALOG[res.mode].name} · ${authBadge} · ${res.elapsedMs.toFixed(1)} ms`;
         plaintextPre.textContent = res.text;
         plaintextPre.classList.remove('hidden');
         copyBtn.classList.remove('hidden');
-        decodeStatus.textContent = `Extracted ${res.byteLength} bytes.`;
+        decodeStatus.textContent = `Extracted ${res.byteLength} bytes (${authBadge}).`;
       } else {
         recoveredImage = res.image;
         outputMeta.textContent = `RECOVERED BURIED IMAGE ${res.image.width}×${res.image.height} (LEVELS STRETCHED 0–192 → 0–255) IN ${res.elapsedMs.toFixed(1)} ms`;

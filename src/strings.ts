@@ -3,8 +3,9 @@ import type { AttackMode } from './core/types.ts';
 export const STRINGS = {
   app: {
     brand: 'SPECTRE//STEGO',
-    version: 'VG v1.0',
-    tagline: 'Upload an image, pick an attack style, walk away with a new picture carrying secrets nobody can see.',
+    version: 'VG v2.0',
+    tagline:
+      'Upload an image, pick an attack style, walk away with a new picture carrying authenticated secrets nobody can see.',
     tabs: {
       inject: 'INJECT',
       decode: 'DECODE',
@@ -20,9 +21,12 @@ export const STRINGS = {
     guestDropHint: 'Center-cropped if larger than cover; stretched on decode.',
     decodeDropTitle: 'DROP STEGO PNG OR BROWSE',
     decodeDropHint: 'Lossless PNG required for reliable bit-plane extraction.',
-    errUnsupportedType: 'Unsupported file format — upload a browser-decodable PNG, JPEG, WebP, or AVIF image.',
-    errTooLarge: 'File exceeds 30 MB limit — resize or compress the source image before uploading.',
-    errDecodeFailed: 'Could not decode image file — the file may be corrupted or unsupported.',
+    errUnsupportedType:
+      'Unsupported file format — upload a browser-decodable PNG, JPEG, WebP, or AVIF image.',
+    errTooLarge:
+      'File exceeds 30 MB limit — resize or compress the source image before uploading.',
+    errDecodeFailed:
+      'Could not decode image file — the file may be corrupted or unsupported.',
     errTooManyPixels: 'Image exceeds the 40 MP safety ceiling — resize before loading.'
   },
   inject: {
@@ -30,14 +34,18 @@ export const STRINGS = {
     payloadHeading: '03 / PAYLOAD & KEY',
     messageLabel: 'SECRET PAYLOAD (UTF-8)',
     messagePlaceholder: 'Enter coordinates, keys, manifesto, or multi-script UTF-8 text...',
-    keyLabel: 'MASKING KEY',
-    keyPlaceholder: 'Shared passphrase (empty key uses deterministic default)',
-    keyHint: 'Keys are never recoverable. Store shared keys in a password manager. Only key & mode persist in localStorage — messages and images never leave RAM.',
+    keyLabel: 'MASKING PASSPHRASE',
+    keyPlaceholder: 'Shared passphrase (PBKDF2-SHA256 600k + AES-256-GCM in VG v2)',
+    rememberKeyLabel: 'Remember passphrase in localStorage (readable by browser extensions)',
+    keyHint:
+      'Keys are never recoverable. Passphrases stay in volatile RAM unless you opt in above. Messages and images are never stored.',
+    protocolLabel: 'PROTOCOL VERSION',
     runCta: 'RUN ATTACK ▸',
-    runningCta: 'PROCESSING...',
+    runningCta: 'DERIVING KEY & EMBEDDING...',
     missingGuestError: 'Pick a hidden image first',
     emptyMessageError: 'Enter a payload message first',
-    maskModeTextHint: 'Double Exposure embeds a second image, not text. Switch to M1–M5 for text payloads.',
+    maskModeTextHint:
+      'Double Exposure embeds a second image, not text. Switch to M1–M5 for text payloads.',
     oversizeError: (neededBits: number, capacityBits: number): string =>
       `Payload (${neededBits.toLocaleString('en-US')} bits) exceeds capacity (${capacityBits.toLocaleString('en-US')} bits) — shorten the message or use a larger image`
   },
@@ -53,32 +61,43 @@ export const STRINGS = {
     bitplaneChannelLabel: 'CHANNEL',
     bitplaneBitLabel: 'BIT PLANE',
     exportCta: 'EXPORT LOSSLESS PNG',
+    opsecFilenameLabel: 'Cover-story filename (IMG_xxxx.png — hides mode & timestamp)',
     jpegWarning:
       'PNG / lossless WebP / GIF-safe export only. JPEG recompression or lossy messaging apps (SMS, WhatsApp standard, X/Twitter re-encode) will destroy LSB-class payloads. Share as lossless PNG (e.g., Discord file upload, Signal original, Drive, email attachment).'
   },
   decode: {
     heading: 'PAYLOAD RECOVERY',
     modeLabel: 'ATTACK MODE USED',
-    keyLabel: 'DECODING KEY',
-    keyPlaceholder: 'Enter the exact key used during injection',
+    keyLabel: 'DECODING PASSPHRASE',
+    keyPlaceholder: 'Enter the exact passphrase used during injection',
     extractCta: 'EXTRACT ◂',
-    extractingCta: 'EXTRACTING...',
+    extractingCta: 'DERIVING KEY & EXTRACTING...',
     copyCta: 'COPY PLAINTEXT',
     copiedCta: 'COPIED',
     downloadBuriedCta: 'SAVE BURIED PNG',
+    errAuthFailed:
+      'Authentication failed — wrong passphrase, wrong mode, or corrupted header (was this saved as JPEG?)',
+    errPayloadTampered:
+      'Integrity check failed (GCM tag mismatch) — header authenticated, but payload bytes were tampered with or corrupted in transit',
     errMagicMismatch: 'Magic mismatch — wrong mode or key',
-    errCorruptLength: 'Bad length field — payload corrupted (was this saved as JPEG?)',
-    errPayloadTruncated: 'Payload truncated (corrupt length field) — image too small or damaged',
+    errCorruptLength: 'Corrupt length field — declared length is zero or exceeds 5 MB protocol cap',
+    errPayloadTruncated:
+      'Payload truncated — image has fewer channel bits than declared payload length',
+    errInvalidUtf8:
+      'Decrypted payload is not valid UTF-8 — bitstream corrupted or unauthenticated key mismatch',
     errWrongMode: (detectedName: string, selectedName: string): string =>
-      `Wrong mode — VG v1 header detected in ${detectedName}, not ${selectedName}`,
-    errWrongKeyUtf8: 'Wrong key (magic mismatch / invalid UTF-8) — Edge Camo header matched, but keystream failed UTF-8 validation'
+      `Wrong mode — valid payload detected in ${detectedName}, not ${selectedName}`,
+    errWrongKeyUtf8:
+      'Wrong key (invalid UTF-8) — VG v1 Edge Camo header matched, but keystream failed UTF-8 validation',
+    errWorkerTimeout:
+      'Worker timed out after 30 s — terminated and recovered cleanly'
   },
   threatModel: {
     title: 'HONEST THREAT MODEL & PRIVACY',
     privacyLine:
-      '100% client-side execution. Zero backend, zero uploads, zero content telemetry. Messages and images stay in browser memory only.',
+      '100% client-side execution. Zero backend, zero uploads, zero content telemetry. Passphrases stay in volatile RAM by default (localStorage persistence is opt-in and readable by browser extensions).',
     securityLine:
-      'Defends against casual human inspection and naive plane-0 LSB scanners (Spectral Fringe leaves bit-0 intact; XOR key masking prevents cleartext dumps). Does NOT defend against statistical RS-analysis, chi-square steganalysis on bit-0 modes, or an adversary holding the key. Keys are unrecoverable if forgotten.'
+      'VG v2 protects confidentiality and integrity with per-message 128-bit CSPRNG salt, PBKDF2-HMAC-SHA256 (600,000 iterations), HKDF-SHA-256, 256-bit RFC 8439 ChaCha20 channel permutation, and dual AES-256-GCM (encrypted header + payload, zero plaintext magic/length oracle). Steganographic undetectability remains best-effort: M4 Spectral Fringe leaves plane 0 intact, but bit-0 modes remain detectable by statistical RS/chi-square analysis, and JPEG re-encoding destroys LSB payloads. VG v1 legacy mode is unauthenticated obfuscation only.'
   },
   exportFilename: (mode: AttackMode, now: Date = new Date()): string => {
     const pad = (n: number): string => String(n).padStart(2, '0');
@@ -89,5 +108,15 @@ export const STRINGS = {
     const min = pad(now.getMinutes());
     const ss = pad(now.getSeconds());
     return `spectre_${mode}_${yyyy}${mm}${dd}_${hh}${min}${ss}.png`;
+  },
+  coverStoryFilename: (): string => {
+    const buf = new Uint16Array(1);
+    if (typeof globalThis.crypto !== 'undefined' && globalThis.crypto.getRandomValues) {
+      globalThis.crypto.getRandomValues(buf);
+    } else {
+      buf[0] = Math.floor(Math.random() * 9000);
+    }
+    const num = 1000 + (buf[0] % 9000);
+    return `IMG_${num}.png`;
   }
 } as const;

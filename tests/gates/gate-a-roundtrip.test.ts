@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { embedStego, computeTextCapacityBytes } from '../../src/core/embed/index.ts';
-import { decodeStego } from '../../src/core/decode/index.ts';
+import {
+  embedStego,
+  embedStegoAsync,
+  computeTextCapacityBytes
+} from '../../src/core/embed/index.ts';
+import { decodeStego, decodeStegoAsync } from '../../src/core/decode/index.ts';
 import { encodeUtf8 } from '../../src/core/codec/header.ts';
 import type { AttackMode } from '../../src/core/types.ts';
 import { makeNaturalCover, makeRandomCover } from '../helpers/synthetic.ts';
@@ -20,10 +24,15 @@ const SIX_SCRIPT_SAMPLES = [
   'Mix: 日本語 + العربية + Ελληνικά + Кириллица + हिन्दी + 🛡️🎯'
 ];
 
-describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => {
-  it('100% decode == original across 10,000 cases (all 5 text modes × keys × lengths × 6-script Unicode)', () => {
+// E1: True randomized exploration by default; exact replay via GATE_A_SEED=<int>
+const BASE_SEED = process.env.GATE_A_SEED
+  ? Number(process.env.GATE_A_SEED)
+  : (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+
+describe(`GATE-A: Property-Based Round-Trip Truth (seed=${BASE_SEED})`, () => {
+  it('100% decode == original across 10,000 randomized cases (all 5 text modes × keys × lengths × 6-script Unicode)', () => {
     const keyArb = fc.oneof(
-      fc.constant(''), // empty key (AC-03.4)
+      fc.constant(''),
       fc.string({ minLength: 1, maxLength: 64 }),
       fc.constant('🔑-ключ-鍵-64chars-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ')
     );
@@ -34,7 +43,7 @@ describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => 
       fc.unicodeString({ minLength: 1, maxLength: 40 })
     );
 
-    const casesPerMode = 2000; // 2000 * 5 modes = 10,000 total cases
+    const casesPerMode = 2000; // 2000 * 5 modes = 10,000 randomized cases
 
     for (const mode of TEXT_MODES) {
       fc.assert(
@@ -50,9 +59,8 @@ describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => 
             const cover = useRandom
               ? makeRandomCover(w, h, seed)
               : makeNaturalCover(w, h, seed);
-            const capBytes = computeTextCapacityBytes(w, h);
+            const capBytes = computeTextCapacityBytes(w, h, 'v1');
 
-            // Trim message cleanly at UTF-8 codepoint boundary if needed so it fits capacity
             let msg = rawMsg;
             if (encodeUtf8(msg).length > capBytes) {
               const chars = Array.from(msg);
@@ -72,14 +80,79 @@ describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => 
             }
           }
         ),
-        { numRuns: casesPerMode, seed: 20261214 + TEXT_MODES.indexOf(mode) }
+        { numRuns: casesPerMode, seed: BASE_SEED + TEXT_MODES.indexOf(mode) }
       );
+    }
+  });
+
+  it('VG v2 authenticated property exploration across all 5 text modes with randomized seeds', async () => {
+    for (const mode of TEXT_MODES) {
+      await fc.assert(
+        fc.asyncProperty(
+          fc.integer({ min: 1, max: 500_000 }),
+          fc.integer({ min: 20, max: 40 }),
+          fc.integer({ min: 20, max: 40 }),
+          fc.integer({ min: 1, max: 14 }),
+          fc.oneof(fc.constant(''), fc.string({ minLength: 1, maxLength: 48 })),
+          fc.oneof(fc.constantFrom(...SIX_SCRIPT_SAMPLES), fc.string({ minLength: 1, maxLength: 60 })),
+          async (seed, w, h, slider, key, rawMsg) => {
+            const cover = makeNaturalCover(w, h, seed);
+            const capBytes = computeTextCapacityBytes(w, h, 'v2');
+            let msg = rawMsg;
+            if (encodeUtf8(msg).length > capBytes) {
+              msg = 'A'.repeat(Math.max(1, capBytes));
+            }
+            const embedded = await embedStegoAsync(cover, {
+              mode,
+              key,
+              message: msg,
+              slider,
+              kdfIterations: 1000
+            });
+            const decoded = await decodeStegoAsync(embedded.output, mode, key, {
+              kdfIterations: 1000
+            });
+            expect(decoded.kind).toBe('text');
+            if (decoded.kind === 'text') {
+              expect(decoded.protocolVersion).toBe('v2');
+              expect(decoded.authenticated).toBe(true);
+              expect(decoded.text).toBe(msg);
+            }
+          }
+        ),
+        { numRuns: 40, seed: BASE_SEED + 100 + TEXT_MODES.indexOf(mode) }
+      );
+    }
+  });
+
+  it('E1 realistic large-image capacity stress: 250 KB VG v2 payload across 1400x1400 covers', async () => {
+    const cover = makeNaturalCover(1400, 1400, BASE_SEED & 0xffff);
+    const largePayload = 'SPECTRE_250KB_STRESS_BLOCK_日本語_🔐_'.repeat(6200);
+    const byteLen = encodeUtf8(largePayload).length;
+    expect(byteLen).toBeGreaterThan(250_000);
+
+    for (const mode of ['ghost', 'edge', 'fringe'] as const) {
+      const embedded = await embedStegoAsync(cover, {
+        mode,
+        key: 'large-stress-passphrase',
+        message: largePayload,
+        kdfIterations: 10_000
+      });
+      const decoded = await decodeStegoAsync(embedded.output, mode, 'large-stress-passphrase', {
+        kdfIterations: 10_000
+      });
+      expect(decoded.kind).toBe('text');
+      if (decoded.kind === 'text') {
+        expect(decoded.authenticated).toBe(true);
+        expect(decoded.byteLength).toBe(byteLen);
+        expect(decoded.text).toBe(largePayload);
+      }
     }
   });
 
   it('exact capacity-edge payloads (100% of available bits) round-trip cleanly across all 5 text modes', () => {
     const cover = makeNaturalCover(32, 24, 999);
-    const capBytes = computeTextCapacityBytes(32, 24);
+    const capBytes = computeTextCapacityBytes(32, 24, 'v1');
     const edgeMessage = 'A'.repeat(capBytes);
     expect((5 + capBytes) * 8).toBe(32 * 24 * 3);
 
@@ -116,7 +189,6 @@ describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => 
           if (decoded.kind === 'image') {
             expect(decoded.image.width).toBe(hw);
             expect(decoded.image.height).toBe(hh);
-            // Every recovered RGB channel must be in the exact stretched 2-bit set {0, 85, 170, 255}
             for (let i = 0; i < decoded.image.data.length; i += 4) {
               expect(decoded.image.data[i] % 85).toBe(0);
               expect(decoded.image.data[i + 1] % 85).toBe(0);
@@ -126,7 +198,7 @@ describe('GATE-A: Property-Based Round-Trip Truth (10,000 random cases)', () => 
           }
         }
       ),
-      { numRuns: 100, seed: 777 }
+      { numRuns: 100, seed: BASE_SEED + 777 }
     );
   });
 });

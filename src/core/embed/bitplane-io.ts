@@ -12,7 +12,7 @@ import { StegoError } from '../types.ts';
 import { STRINGS } from '../../strings.ts';
 
 /**
- * Writes packed VG v1 wire bits into `plane` using `cursor` (§7.5):
+ * Writes packed bytes MSB-first into `plane` using `cursor` (§7.5):
  *   value = (value & ~(1 << p)) | (bit << p)
  */
 export function writeWireBitsToPlane(
@@ -34,8 +34,38 @@ export function writeWireBitsToPlane(
 }
 
 /**
+ * Reads `byteCount` MSB-first packed bytes from `plane` using `cursor`.
+ */
+export function readBytesFromPlane(
+  data: Uint8ClampedArray,
+  cursor: ChannelSlotCursor,
+  plane: number,
+  byteCount: number
+): Uint8Array {
+  const totalBits = byteCount * 8;
+  if (totalBits > cursor.totalSlots) {
+    throw new StegoError('PAYLOAD_TRUNCATED', STRINGS.decode.errPayloadTruncated, {
+      neededBits: totalBits,
+      capacityBits: cursor.totalSlots
+    });
+  }
+  const out = new Uint8Array(byteCount);
+  for (let b = 0; b < totalBits; b++) {
+    const slot = cursor.nextSlot();
+    if (slot < 0) {
+      throw new StegoError('PAYLOAD_TRUNCATED', STRINGS.decode.errPayloadTruncated, {
+        neededBits: totalBits,
+        capacityBits: cursor.totalSlots
+      });
+    }
+    const bit = (data[slot] >>> plane) & 1;
+    setBit(out, b, bit);
+  }
+  return out;
+}
+
+/**
  * Reads and validates only the 5-byte VG v1 header from `plane` using `cursor`.
- * Leaves `cursor` positioned immediately at bit 40 for payload extraction.
  */
 export function readHeaderFromPlane(
   data: Uint8ClampedArray,
@@ -47,17 +77,13 @@ export function readHeaderFromPlane(
       capacityBits: cursor.totalSlots
     });
   }
-  const headerBytes = new Uint8Array(VG_HEADER_BYTES);
-  for (let b = 0; b < VG_HEADER_BITS; b++) {
-    const slot = cursor.nextSlot();
-    const bit = (data[slot] >>> plane) & 1;
-    setBit(headerBytes, b, bit);
-  }
+  const headerBytes = readBytesFromPlane(data, cursor, plane, VG_HEADER_BYTES);
   return parseWireHeader(headerBytes, cursor.totalSlots);
 }
 
 /**
  * Extracts, validates, XOR-demasks, and UTF-8 decodes a VG v1 payload from `plane`.
+ * Uses exact non-lying error taxonomy (E4): UTF-8 failure yields INVALID_UTF8 (or WRONG_KEY in M3).
  */
 export function readWirePayloadFromPlane(
   data: Uint8ClampedArray,
@@ -67,20 +93,7 @@ export function readWirePayloadFromPlane(
   utf8FailureAsWrongKey: boolean = false
 ): { text: string; byteLength: number } {
   const { payloadLength } = readHeaderFromPlane(data, cursor, plane);
-  const cipherBytes = new Uint8Array(payloadLength);
-  const payloadBits = payloadLength * 8;
-
-  for (let b = 0; b < payloadBits; b++) {
-    const slot = cursor.nextSlot();
-    if (slot < 0) {
-      throw new StegoError('PAYLOAD_TRUNCATED', STRINGS.decode.errPayloadTruncated, {
-        declaredLength: payloadLength,
-        capacityBits: cursor.totalSlots
-      });
-    }
-    const bit = (data[slot] >>> plane) & 1;
-    setBit(cipherBytes, b, bit);
-  }
+  const cipherBytes = readBytesFromPlane(data, cursor, plane, payloadLength);
 
   const plainBytes = xorMask(cipherBytes, key);
   try {
@@ -90,6 +103,6 @@ export function readWirePayloadFromPlane(
     if (utf8FailureAsWrongKey) {
       throw new StegoError('WRONG_KEY', STRINGS.decode.errWrongKeyUtf8);
     }
-    throw new StegoError('CORRUPT_LENGTH', STRINGS.decode.errCorruptLength);
+    throw new StegoError('INVALID_UTF8', STRINGS.decode.errInvalidUtf8);
   }
 }

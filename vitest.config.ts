@@ -5,7 +5,13 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     exclude: ['tests/e2e/**'],
-    testTimeout: 60000,
-    hookTimeout: 30000
+    testTimeout: 120000,
+    hookTimeout: 30000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json-summary'],
+      include: ['src/core/**/*.ts', 'src/state/**/*.ts', 'src/workers/client.ts'],
+      exclude: ['src/core/types.ts']
+    }
   }
 });

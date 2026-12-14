@@ -8,23 +8,23 @@ const ROOT = resolve(import.meta.dirname, '..', '..');
 const PARROT_PATH = resolve(ROOT, 'fixtures', 'parrot.png');
 const GUEST_PATH = resolve(ROOT, 'fixtures', 'guest.png');
 
-test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence', () => {
-  test('full inject -> Output Lab -> lossless PNG export -> pixel equality -> fresh-context decode', async ({
+test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () => {
+  test('VG v2 authenticated inject -> Output Lab -> OPSEC & lab PNG export -> pixel equality -> fresh-context decode', async ({
     page,
     browser
   }) => {
     await page.goto('/');
 
-    // Default state: Ghost Byte active, Run disabled
+    // Default state: Ghost Byte active, VG v2 selected, Run disabled, remember-key unchecked
     await expect(page.getByTestId('mode-card-ghost')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('protocol-version-select')).toHaveValue('v2');
+    await expect(page.getByTestId('remember-key-checkbox')).not.toBeChecked();
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
     // Upload cover image (AC-01.1, AC-01.4)
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
     await expect(page.getByTestId('cover-loaded-info')).toBeVisible();
     await expect(page.getByTestId('cover-loaded-info')).toContainText('512×512');
-
-    // Empty message still disables Run (AC-03.1)
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
     // Multi-script + Emoji payload (AC-03.3)
@@ -36,7 +36,7 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
     await expect(page.getByTestId('run-attack-btn')).toBeEnabled();
     await page.getByTestId('run-attack-btn').click();
 
-    // Output Lab appears on Result tab with cosmetic DOM scanline overlay (AC-04.3, §6.2)
+    // Output Lab appears on Result tab with cosmetic DOM scanline overlay
     await expect(page.getByTestId('output-lab')).toBeVisible();
     await expect(page.getByTestId('lab-tab-result')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('scanline-overlay')).toBeVisible();
@@ -74,14 +74,23 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
     await expect(page.getByTestId('bp-channel-B')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('bp-bit-2')).toHaveAttribute('aria-pressed', 'true');
 
-    // Export lossless PNG and assert filename pattern & byte-identical pixel data (AC-07.1, AC-07.2, GATE-F)
-    const [download] = await Promise.all([
+    // Default OPSEC export filename hides mode & timestamp (A5): IMG_xxxx.png
+    await expect(page.getByTestId('opsec-filename-checkbox')).toBeChecked();
+    const [opsecDownload] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId('export-png-btn').click()
     ]);
+    expect(opsecDownload.suggestedFilename()).toMatch(/^IMG_\d{4}\.png$/);
 
-    expect(download.suggestedFilename()).toMatch(/^spectre_ghost_\d{8}_\d{6}\.png$/);
-    const savedPath = await download.path();
+    // Unchecking cover-story restores lab filename spectre_{mode}_{yyyymmdd_hhmmss}.png (AC-07.1)
+    await page.getByTestId('opsec-filename-checkbox').uncheck();
+    const [labDownload] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('export-png-btn').click()
+    ]);
+    expect(labDownload.suggestedFilename()).toMatch(/^spectre_ghost_\d{8}_\d{6}\.png$/);
+
+    const savedPath = await opsecDownload.path();
     expect(savedPath).toBeTruthy();
 
     const pngBytes = readFileSync(savedPath!);
@@ -92,10 +101,16 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
     const canvasRaw = Buffer.from(canvasPixelsBase64.b64, 'base64');
     expect(Buffer.compare(decodedPng.data, canvasRaw)).toBe(0);
 
-    // Privacy check (US-10): localStorage stores key & mode, NEVER message or image data
-    const stored = await page.evaluate(() => localStorage.getItem('spectre_stego_prefs_v1'));
-    expect(stored).toContain(secretKey);
-    expect(stored).not.toContain('DEAD-DROP');
+    // Privacy OPSEC check (A5 / US-10): key NOT stored in localStorage by default, message NEVER stored
+    const storedDefault = await page.evaluate(() => localStorage.getItem('spectre_stego_prefs_v1'));
+    expect(storedDefault).not.toContain(secretKey);
+    expect(storedDefault).not.toContain('DEAD-DROP');
+
+    // Opt-in remember-key stores key (still never message)
+    await page.getByTestId('remember-key-checkbox').check();
+    const storedOptIn = await page.evaluate(() => localStorage.getItem('spectre_stego_prefs_v1'));
+    expect(storedOptIn).toContain(secretKey);
+    expect(storedOptIn).not.toContain('DEAD-DROP');
 
     // Decode in a completely FRESH browser context (GATE-F)
     const freshCtx = await browser.newContext();
@@ -109,14 +124,17 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
 
     await expect(freshPage.getByTestId('decode-plaintext')).toBeVisible();
     await expect(freshPage.getByTestId('decode-plaintext')).toHaveText(secretPayload);
+    await expect(freshPage.getByTestId('decode-meta')).toContainText('VG v2 AUTHENTICATED');
 
-    // Wrong key diagnostic check (AC-08.2)
+    // Wrong key diagnostic check (VG v2 -> Authentication failed)
     await freshPage.getByTestId('decode-key-input').fill('wrong-key');
     await freshPage.getByTestId('decode-run-btn').click();
     await expect(freshPage.getByTestId('decode-extract-error')).toBeVisible();
-    await expect(freshPage.getByTestId('decode-extract-error')).toContainText(/magic mismatch/i);
+    await expect(freshPage.getByTestId('decode-extract-error')).toContainText(
+      /authentication failed/i
+    );
 
-    // Wrong mode diagnostic check (AC-08.2): select Fringe for a Ghost PNG with right key
+    // Wrong mode diagnostic check (select Fringe for a Ghost PNG with right key -> Wrong mode)
     await freshPage.getByTestId('decode-key-input').fill(secretKey);
     await freshPage.getByTestId('decode-mode-select').selectOption('fringe');
     await freshPage.getByTestId('decode-run-btn').click();
@@ -133,7 +151,6 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
     await page.getByTestId('mode-card-mask').click();
 
-    // Run disabled until guest image is provided (AC-02.3)
     await expect(page.getByTestId('guest-dropzone-wrap')).toBeVisible();
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
     await expect(page.getByTestId('mask-mode-note')).toContainText('Pick a hidden image first');
@@ -149,7 +166,7 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
       page.waitForEvent('download'),
       page.getByTestId('export-png-btn').click()
     ]);
-    expect(download.suggestedFilename()).toMatch(/^spectre_mask_\d{8}_\d{6}\.png$/);
+    expect(download.suggestedFilename()).toMatch(/^IMG_\d{4}\.png$/);
     const savedPath = await download.path();
 
     await page.getByTestId('top-tab-decode').click();
@@ -165,7 +182,6 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
   }) => {
     await page.goto('/');
 
-    // Reject non-image file (AC-01.1)
     await page.locator('#cover-file-input').setInputFiles({
       name: 'notes.txt',
       mimeType: 'text/plain',
@@ -174,7 +190,6 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
     await expect(page.getByTestId('cover-error')).toBeVisible();
     await expect(page.getByTestId('cover-error')).toContainText(/Unsupported file format/i);
 
-    // Load tiny 4x4 PNG (capacity = 1 byte) and test oversize message blocking (AC-03.2)
     const tinyPng = new PNG({ width: 4, height: 4 });
     tinyPng.data.fill(128);
     const tinyBuf = PNG.sync.write(tinyPng);
@@ -183,7 +198,7 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & Privacy Persistence'
       mimeType: 'image/png',
       buffer: tinyBuf
     });
-    await page.getByTestId('payload-message-input').fill('This message exceeds 1 byte capacity!');
+    await page.getByTestId('payload-message-input').fill('This message exceeds tiny capacity!');
     await expect(page.getByTestId('inject-error')).toBeVisible();
     await expect(page.getByTestId('inject-error')).toContainText(/exceeds capacity/i);
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
@@ -200,7 +215,6 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     await page.getByTestId('run-attack-btn').click();
     await expect(page.getByTestId('output-lab')).toBeVisible();
 
-    // Dark theme audit
     const darkResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
       .analyze();
@@ -209,7 +223,6 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     );
     expect(darkBad, JSON.stringify(darkBad, null, 2)).toEqual([]);
 
-    // Switch to Light theme and allow CSS color transitions (140 ms) to settle before auditing
     await page.getByTestId('theme-toggle-btn').click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     await page.waitForTimeout(220);
@@ -221,7 +234,6 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     );
     expect(lightBad, JSON.stringify(lightBad, null, 2)).toEqual([]);
 
-    // Audit Decode & Field Manual tabs as well
     await page.getByTestId('top-tab-decode').click();
     const decodeResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa'])
@@ -245,7 +257,6 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto('/');
 
-    // No horizontal overflow at 360px width (US-09)
     const hasOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth
     );
@@ -253,7 +264,6 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
 
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
 
-    // Focus Spectral Fringe via keyboard and verify tab order through slider -> textarea -> run
     await page.getByTestId('mode-card-fringe').focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('mode-slider-box')).toBeVisible();

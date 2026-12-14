@@ -34,16 +34,21 @@ export async function pixelBufferToPngBlob(buffer: PixelBuffer): Promise<Blob> {
 }
 
 /**
- * Downloads the embedded PixelBuffer as a lossless PNG with normative filename
- * spectre_{mode}_{yyyymmdd_hhmmss}.png and revokes object URL after 2 s (§7.8, AC-07.1).
+ * Downloads the embedded PixelBuffer as a lossless PNG.
+ *  - opsecFilename = true (default, A5): camera-style IMG_xxxx.png (zero mode/timestamp leak)
+ *  - opsecFilename = false (lab mode): spectre_{mode}_{yyyymmdd_hhmmss}.png
+ * Revokes object URL after 2 s (§7.8).
  */
 export async function exportStegoPng(
   buffer: PixelBuffer,
   mode: AttackMode,
-  customFilename?: string
+  options?: { opsecFilename?: boolean; customFilename?: string }
 ): Promise<string> {
   const blob = await pixelBufferToPngBlob(buffer);
-  const filename = customFilename ?? STRINGS.exportFilename(mode);
+  const useCoverStory = options?.opsecFilename ?? true;
+  const filename =
+    options?.customFilename ??
+    (useCoverStory ? STRINGS.coverStoryFilename() : STRINGS.exportFilename(mode));
   const url = URL.createObjectURL(blob);
 
   const link = document.createElement('a');

@@ -19,7 +19,7 @@ export function createFieldManualPanel(): HTMLElement {
   p1.style.fontSize = '0.82rem';
   p1.style.margin = '0';
   p1.textContent =
-    '1. Load any browser-decodable cover image (PNG, JPEG, WebP, AVIF up to 30 MB). 2. Choose an attack style (M1–M6) and set your shared masking key. 3. Run the attack, verify invisibility or artifacts in the Output Lab (Result / Forensic Diff / Bit Plane), and export as lossless PNG. 4. Share over a lossless channel — never JPEG-recompressed platforms.';
+    '1. Load any browser-decodable cover image (PNG, JPEG, WebP, AVIF up to 30 MB). 2. Choose an attack style (M1–M6) and set your shared passphrase. 3. Run the attack (defaults to VG v2 authenticated AES-256-GCM + 600k PBKDF2-SHA256), inspect via Output Lab, and export as lossless PNG using a cover-story IMG_xxxx.png filename. 4. Share over a lossless channel — never JPEG-recompressed platforms.';
 
   const tableWrap = document.createElement('div');
   tableWrap.className = 'manual-table-wrap';
@@ -63,19 +63,23 @@ export function createFieldManualPanel(): HTMLElement {
   const h2 = document.createElement('h2');
   h2.id = 'manual-proto-heading';
   h2.className = 'panel-title';
-  h2.textContent = 'VG v1 WIRE FORMAT & HONEST THREAT MODEL';
+  h2.textContent = 'VG v2 AUTHENTICATED WIRE FORMAT & HONEST THREAT MODEL';
 
   const pre = document.createElement('pre');
   pre.className = 'code-block';
   pre.textContent = [
-    'Offset  Size  Field',
-    '0       2     Magic bytes: 0x56 0x47 ("VG")',
-    '2       3     uint24 big-endian payload byte-length L (0 < L <= 5,000,000)',
-    '5       L     XOR-masked UTF-8 ciphertext: cipher[i] = utf8[i] ^ ks[i]',
+    'VG v2 (Default — Authenticated Confidentiality + Integrity, 54 B overhead):',
+    '  1. salt       (16 B CSPRNG) -> scattered across 43 fixed pixels ("vg2:salt") or Edge top slots',
+    '  2. KDF        MK = PBKDF2-HMAC-SHA256(UTF8(passphrase), salt, 600,000 iters, 256-bit)',
+    '  3. Subkeys    HKDF-SHA-256(MK, salt, "spectre-stego-vg2-keys-v1") -> 132 bytes:',
+    '                  orderKey(32B)+orderNonce(12B)   -> RFC 8439 ChaCha20 forward Fisher-Yates',
+    '                  headerKey(32B)+headerNonce(12B) -> AES-256-GCM(innerHeader, AAD=salt)',
+    '                  payloadKey(32B)+payloadNonce(12B)-> AES-256-GCM(utf8, AAD=salt||innerHeader)',
+    '  4. encHeader  (22 B) = AES-256-GCM([0x56, 0x47, 0x02, uint24_BE(L)]) — zero plaintext magic/length',
+    '  5. encPayload (L+16 B) = AES-256-GCM(UTF-8 plaintext) — tamper detection separates AUTH_FAILED vs PAYLOAD_TAMPERED',
     '',
-    'PRNG:   FNV-1a-32 -> mulberry32',
-    'Seeds:  "ord:" + key (channel permutation) | "xor:" + key (mask keystream)',
-    '        "storm:" + key (M2 noise)         | "glitch:" + key (M5 bands)'
+    'VG v1 (Legacy Decode-Compatible — Unauthenticated Obfuscation Only):',
+    '  [0x56, 0x47, uint24_BE(L), xorMask(utf8, mulberry32(fnv1a32("xor:"+key)))]'
   ].join('\n');
 
   const notice = document.createElement('div');

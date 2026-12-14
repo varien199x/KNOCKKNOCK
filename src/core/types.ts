@@ -1,5 +1,7 @@
 export type AttackMode = 'ghost' | 'storm' | 'edge' | 'fringe' | 'glitch' | 'mask';
 
+export type ProtocolVersion = 'v2' | 'v1';
+
 export const ATTACK_MODES: readonly AttackMode[] = [
   'ghost',
   'storm',
@@ -108,10 +110,14 @@ export type StegoErrorCode =
   | 'EMPTY_MESSAGE'
   | 'CAPACITY_EXCEEDED'
   | 'WRONG_MODE'
+  | 'AUTH_FAILED'
+  | 'PAYLOAD_TAMPERED'
   | 'MAGIC_MISMATCH'
   | 'WRONG_KEY'
   | 'CORRUPT_LENGTH'
   | 'PAYLOAD_TRUNCATED'
+  | 'INVALID_UTF8'
+  | 'WORKER_TIMEOUT'
   | 'MISSING_GUEST'
   | 'INVALID_IMAGE'
   | 'IMAGE_TOO_LARGE'
@@ -121,6 +127,7 @@ export interface StegoErrorDetails {
   neededBits?: number;
   capacityBits?: number;
   detectedMode?: AttackMode;
+  detectedVersion?: ProtocolVersion;
   declaredLength?: number;
 }
 
@@ -142,10 +149,24 @@ export interface EmbedOptions {
   message?: string;
   slider?: number;
   guest?: PixelBuffer;
+  /** Protocol version: 'v2' (authenticated PBKDF2+HKDF+ChaCha20+AES-256-GCM, default) or 'v1' (legacy) */
+  protocolVersion?: ProtocolVersion;
+  /** Optional explicit 16-byte salt for deterministic tests only (production uses CSPRNG) */
+  salt?: Uint8Array;
+  /** Optional PBKDF2 iteration override for fast property testing (default 600,000) */
+  kdfIterations?: number;
+}
+
+export interface DecodeOptions {
+  /** 'auto' (try VG v2 then VG v1 legacy), 'v2', or 'v1' */
+  protocolVersion?: ProtocolVersion | 'auto';
+  /** Optional PBKDF2 iteration override for fast property testing (default 600,000) */
+  kdfIterations?: number;
 }
 
 export interface EmbedStats {
-  psnr: number; // Infinity when identical
+  protocolVersion: ProtocolVersion;
+  psnr: number;
   maxChannelDelta: number;
   alteredPixels: number;
   totalPixels: number;
@@ -162,13 +183,14 @@ export interface EmbedStats {
 
 export interface EmbedResult {
   output: PixelBuffer;
-  /** Cover buffer after cover transform (for diff against original cover, we compare original vs output) */
   stats: EmbedStats;
 }
 
 export interface TextDecodeResult {
   kind: 'text';
   mode: AttackMode;
+  protocolVersion: ProtocolVersion;
+  authenticated: boolean;
   text: string;
   byteLength: number;
   elapsedMs: number;
@@ -177,6 +199,8 @@ export interface TextDecodeResult {
 export interface ImageDecodeResult {
   kind: 'image';
   mode: 'mask';
+  protocolVersion: ProtocolVersion;
+  authenticated: false;
   image: PixelBuffer;
   elapsedMs: number;
 }

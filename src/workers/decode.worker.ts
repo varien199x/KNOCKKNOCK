@@ -1,5 +1,11 @@
-import { decodeStego } from '../core/decode/index.ts';
-import { StegoError, type AttackMode, type StegoErrorCode, type StegoErrorDetails } from '../core/types.ts';
+import { decodeStegoAsync } from '../core/decode/index.ts';
+import {
+  StegoError,
+  type AttackMode,
+  type ProtocolVersion,
+  type StegoErrorCode,
+  type StegoErrorDetails
+} from '../core/types.ts';
 
 export interface DecodeWorkerRequest {
   id: number;
@@ -8,6 +14,7 @@ export interface DecodeWorkerRequest {
   stegoBuffer: ArrayBuffer;
   mode: AttackMode;
   key: string;
+  protocolVersion?: ProtocolVersion | 'auto';
 }
 
 export interface DecodeWorkerTextSuccess {
@@ -15,6 +22,8 @@ export interface DecodeWorkerTextSuccess {
   ok: true;
   kind: 'text';
   mode: AttackMode;
+  protocolVersion: ProtocolVersion;
+  authenticated: boolean;
   text: string;
   byteLength: number;
   elapsedMs: number;
@@ -25,6 +34,8 @@ export interface DecodeWorkerImageSuccess {
   ok: true;
   kind: 'image';
   mode: 'mask';
+  protocolVersion: ProtocolVersion;
+  authenticated: false;
   width: number;
   height: number;
   imageBuffer: ArrayBuffer;
@@ -44,7 +55,7 @@ export type DecodeWorkerResponse =
   | DecodeWorkerImageSuccess
   | DecodeWorkerError;
 
-self.onmessage = (event: MessageEvent<DecodeWorkerRequest>): void => {
+self.onmessage = async (event: MessageEvent<DecodeWorkerRequest>): Promise<void> => {
   const req = event.data;
   try {
     const stego = {
@@ -52,7 +63,9 @@ self.onmessage = (event: MessageEvent<DecodeWorkerRequest>): void => {
       height: req.height,
       data: new Uint8ClampedArray(req.stegoBuffer)
     };
-    const result = decodeStego(stego, req.mode, req.key);
+    const result = await decodeStegoAsync(stego, req.mode, req.key, {
+      protocolVersion: req.protocolVersion
+    });
 
     if (result.kind === 'image') {
       const imgBuf = result.image.data.buffer as ArrayBuffer;
@@ -61,6 +74,8 @@ self.onmessage = (event: MessageEvent<DecodeWorkerRequest>): void => {
         ok: true,
         kind: 'image',
         mode: 'mask',
+        protocolVersion: result.protocolVersion,
+        authenticated: false,
         width: result.image.width,
         height: result.image.height,
         imageBuffer: imgBuf,
@@ -75,6 +90,8 @@ self.onmessage = (event: MessageEvent<DecodeWorkerRequest>): void => {
       ok: true,
       kind: 'text',
       mode: result.mode,
+      protocolVersion: result.protocolVersion,
+      authenticated: result.authenticated,
       text: result.text,
       byteLength: result.byteLength,
       elapsedMs: result.elapsedMs
@@ -84,7 +101,7 @@ self.onmessage = (event: MessageEvent<DecodeWorkerRequest>): void => {
     const stegoErr =
       err instanceof StegoError
         ? err
-        : new StegoError('CORRUPT_LENGTH', err instanceof Error ? err.message : 'Decode failed');
+        : new StegoError('INVALID_IMAGE', err instanceof Error ? err.message : 'Decode failed');
     const msg: DecodeWorkerError = {
       id: req.id,
       ok: false,

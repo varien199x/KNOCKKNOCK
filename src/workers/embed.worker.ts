@@ -1,5 +1,12 @@
-import { embedStego } from '../core/embed/index.ts';
-import { StegoError, type AttackMode, type EmbedStats, type StegoErrorCode, type StegoErrorDetails } from '../core/types.ts';
+import { embedStegoAsync } from '../core/embed/index.ts';
+import {
+  StegoError,
+  type AttackMode,
+  type EmbedStats,
+  type ProtocolVersion,
+  type StegoErrorCode,
+  type StegoErrorDetails
+} from '../core/types.ts';
 
 export interface EmbedWorkerRequest {
   id: number;
@@ -10,6 +17,7 @@ export interface EmbedWorkerRequest {
   key: string;
   message?: string;
   slider?: number;
+  protocolVersion?: ProtocolVersion;
   guestWidth?: number;
   guestHeight?: number;
   guestBuffer?: ArrayBuffer;
@@ -34,7 +42,7 @@ export interface EmbedWorkerErrorResponse {
 
 export type EmbedWorkerResponse = EmbedWorkerSuccessResponse | EmbedWorkerErrorResponse;
 
-self.onmessage = (event: MessageEvent<EmbedWorkerRequest>): void => {
+self.onmessage = async (event: MessageEvent<EmbedWorkerRequest>): Promise<void> => {
   const req = event.data;
   try {
     const cover = {
@@ -51,11 +59,12 @@ self.onmessage = (event: MessageEvent<EmbedWorkerRequest>): void => {
           }
         : undefined;
 
-    const result = embedStego(cover, {
+    const result = await embedStegoAsync(cover, {
       mode: req.mode,
       key: req.key,
       message: req.message,
       slider: req.slider,
+      protocolVersion: req.protocolVersion,
       guest
     });
 

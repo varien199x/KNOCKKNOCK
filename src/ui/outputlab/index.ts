@@ -20,7 +20,10 @@ export interface OutputLabHandle {
   reset(): void;
 }
 
-export function createOutputLab(): OutputLabHandle {
+export function createOutputLab(config: {
+  initialOpsecFilename: boolean;
+  onOpsecFilenameChange: (enabled: boolean) => void;
+}): OutputLabHandle {
   const section = document.createElement('section');
   section.className = 'panel hidden';
   section.setAttribute('aria-labelledby', 'output-lab-heading');
@@ -84,6 +87,7 @@ export function createOutputLab(): OutputLabHandle {
   let activeTab: LabTab = 'result';
   let currentMode: AttackMode = 'ghost';
   let currentOutput: PixelBuffer | null = null;
+  let opsecFilename = config.initialOpsecFilename;
 
   const diffView = createDiffView(() => {
     if (activeTab === 'diff') {
@@ -108,6 +112,19 @@ export function createOutputLab(): OutputLabHandle {
   exportBtn.dataset.testid = 'export-png-btn';
   exportBtn.textContent = STRINGS.output.exportCta;
 
+  const opsecLabel = document.createElement('label');
+  opsecLabel.className = 'checkbox-row';
+  const opsecCheckbox = document.createElement('input');
+  opsecCheckbox.type = 'checkbox';
+  opsecCheckbox.id = 'opsec-filename-checkbox';
+  opsecCheckbox.dataset.testid = 'opsec-filename-checkbox';
+  opsecCheckbox.checked = opsecFilename;
+  opsecCheckbox.addEventListener('change', () => {
+    opsecFilename = opsecCheckbox.checked;
+    config.onOpsecFilenameChange(opsecFilename);
+  });
+  opsecLabel.append(opsecCheckbox, document.createTextNode(STRINGS.output.opsecFilenameLabel));
+
   const exportStatus = document.createElement('span');
   exportStatus.className = 'panel-meta';
   exportStatus.dataset.testid = 'export-status';
@@ -117,7 +134,7 @@ export function createOutputLab(): OutputLabHandle {
     if (!currentOutput) return;
     exportBtn.disabled = true;
     try {
-      const fileName = await exportStegoPng(currentOutput, currentMode);
+      const fileName = await exportStegoPng(currentOutput, currentMode, { opsecFilename });
       exportStatus.textContent = `EXPORTED: ${fileName}`;
     } catch (err) {
       exportStatus.textContent =
@@ -127,7 +144,7 @@ export function createOutputLab(): OutputLabHandle {
     }
   });
 
-  exportBar.append(exportBtn, exportStatus);
+  exportBar.append(exportBtn, opsecLabel, exportStatus);
 
   const jpegWarning = document.createElement('div');
   jpegWarning.className = 'inline-notice';
@@ -178,10 +195,9 @@ export function createOutputLab(): OutputLabHandle {
       statsPanel.update(stats);
       exportStatus.textContent = '';
       section.classList.remove('hidden');
-      // Always default to Result tab on new embed (AC-04.3)
       switchTab('result');
       const psnrText = Number.isFinite(stats.psnr) ? `${stats.psnr.toFixed(1)} dB` : 'infinite dB';
-      liveStatus.textContent = `Embed complete in ${stats.elapsedMs.toFixed(0)} milliseconds. PSNR ${psnrText}.`;
+      liveStatus.textContent = `Embed complete (${stats.protocolVersion.toUpperCase()}) in ${stats.elapsedMs.toFixed(0)} milliseconds. PSNR ${psnrText}.`;
     },
     setActiveTab: switchTab,
     reset(): void {

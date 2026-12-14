@@ -1,60 +1,101 @@
-# SPECTRE//STEGO
+# SPECTRE//STEGO (`KNOCKKNOCK`)
 
-> Upload an image, pick an attack style, walk away with a new picture carrying secrets nobody can see.
+[![Try Live in Browser](https://img.shields.io/badge/Try%20Live%20in%20Browser-GitHub%20Pages-38e89e?style=for-the-badge)](https://varien199x.github.io/KNOCKKNOCK/)
+[![Protocol](https://img.shields.io/badge/Protocol-VG%20v2%20AES--256--GCM-11151b?style=for-the-badge)](docs/protocol.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-**SPECTRE//STEGO** is a zero-backend, 100% client-side steganographic payload injector, forensic analyzer, and recovery suite implementing the normative **VG v1** protocol. Everything runs locally in your browser with Canvas 2D and Web Workers — no images, keys, or payloads ever leave your device.
+> Upload an image, pick an attack style, walk away with a new picture carrying authenticated secrets nobody can see.
 
-## Capabilities
+**SPECTRE//STEGO** is a zero-backend, 100% client-side authenticated steganographic payload injector, forensic analyzer, and recovery suite implementing the normative **VG v2** cryptographic protocol (with automatic backward-compatible **VG v1** decoding). Everything runs locally in your browser using Canvas 2D, WebCrypto, and Web Workers — no images, passphrases, or payloads ever leave your device.
 
-- **Six Attack Styles (M1–M6)**
-  - **M1 · Ghost Byte:** Identity cover transform; payload hidden in bit-plane 0 via keyed Fisher-Yates pixel permutation (`ord:+key`).
-  - **M2 · Adversarial Storm:** Deterministic key-seeded noise wash (`storm:+key`, tunable amplitude 1–14) followed by Ghost Byte embed into bit-plane 0.
-  - **M3 · Edge Camo:** Integer Sobel gradient ranking over bit-0-masked luminance quantized into width-8 buckets (`O(W·H)` counting sort) so payload targets high-frequency edges first and stays 100% rank-stable between cover and stego without requiring the original image.
-  - **M4 · Spectral Fringe:** Horizontal chromatic split (`R` at `x+s`, `B` at `x-s`, `G` intact) with payload written into **bit-plane 2** — leaving bit-plane 0 completely untouched to defeat naive plane-0 LSB scanners.
-  - **M5 · Datamosh Veil:** Key-seeded horizontal band shifts and RGB channel rotations (`glitch:+key`, tunable intensity 1–14) masking a bit-plane 0 payload.
-  - **M6 · Double Exposure:** Buries a full second image at 2 bpp inside bits `1..0` of every RGB channel, decoded via exact `0..192 → 0..255` linear level stretching.
-- **Forensic Output Lab**
-  - **Result View:** Letterboxed preview with purely cosmetic CSS scanlines (DOM-only, never alters exported pixels).
-  - **Forensic Diff View:** Amplified signed delta view (`Red = darkened`, `Green = brightened`, suppressed base luminance) with live debounced `×2–×64` gain slider over a cached base diff.
-  - **Bit Plane Inspector:** Instant `R/G/B × Bit 0–3` (12 combinations) bilevel viewer + live Westfeld-Pfitzmann Plane-0 Pairs-of-Values Chi-Square readout.
-- **Lossless PNG Export & Decoder**
-  - Exports byte-identical sRGB PNG files (`spectre_{mode}_{yyyymmdd_hhmmss}.png`).
-  - Built-in decoder distinguishes `WRONG_MODE`, `MAGIC_MISMATCH` (wrong key), `WRONG_KEY`, `CORRUPT_LENGTH`, and `PAYLOAD_TRUNCATED` cleanly.
-- **Accessible & Privacy-First**
-  - WCAG 2.1 AA dark & light themes, full keyboard flow, responsive down to 360px.
-  - Only `key`, `mode`, `sliders`, and `theme` persist in `localStorage`; messages and images stay strictly in volatile memory.
+---
 
-## Protocol Documentation
+## Visual Tour
 
-The normative **VG v1** binary wire specification, PRNG seeding namespaces (`ord:`, `xor:`, `storm:`, `glitch:`), bit-plane assignments, and Double Exposure layout are documented verbatim in [docs/protocol.md](docs/protocol.md).
+### Output Lab — Bit-Plane 0 Noise Reveal & Forensic Amplified Diff
+
+| Bit-Plane 0 Reveal (70 KB VG v2 payload @ 52.58 dB PSNR) | Forensic Amplified Diff (Red = Darkened, Green = Brightened) |
+| --- | --- |
+| ![Bit-Plane 0 reveal showing high-entropy VG v2 ciphertext in LSB plane](docs/assets/bitplane-moneyshot.png) | ![Forensic amplified diff view showing signed RGB channel deltas](docs/assets/forensic-diff.png) |
+
+<details>
+<summary>Full Desktop Dark UI & 360px Mobile Responsive Views</summary>
+
+| Desktop Dark (Spectral Fringe + VG v2) | 360px Mobile Viewport |
+| --- | --- |
+| ![Full desktop dark UI](docs/assets/hero-dark.png) | ![360px responsive mobile UI](docs/assets/mobile-360.png) |
+
+</details>
+
+---
+
+## Cryptographic & Steganographic Architecture
+
+### VG v2 Authenticated Envelope (Default)
+- **Per-Message 128-bit Salt:** Fresh CSPRNG salt (`crypto.getRandomValues`) on every embed eliminates fixed-keystream many-time-pad reuse.
+- **Hardened KDF:** `PBKDF2-HMAC-SHA256` at **600,000 iterations** (OWASP 2024+ baseline) -> `HKDF-SHA-256` deriving independent 256-bit subkeys (`orderKey`, `headerKey`, `payloadKey`) and 96-bit nonces.
+- **256-bit Channel Permutation:** Pure-TypeScript RFC 8439 **ChaCha20** forward Fisher-Yates shuffle over all non-salt pixels (verified against the official RFC 8439 §2.3.2 test vector).
+- **Zero Plaintext Magic or Length Oracle:** Both the magic version bytes (`0x56 0x47 0x02`) and uint24 payload length `L` are encrypted & authenticated inside a 22-byte `AES-256-GCM` inner header (`AAD = salt`).
+- **Authenticated Integrity & Tamper Separation:** Payload ciphertext is encrypted with `AES-256-GCM` (`AAD = salt || innerHeader`). Flipping even 1 bit in transit produces `PAYLOAD_TAMPERED`, strictly distinguished from `AUTH_FAILED`, `WRONG_MODE`, `PAYLOAD_TRUNCATED`, `CORRUPT_LENGTH`, and `INVALID_UTF8`.
+- **OPSEC Export & Memory Hygiene:** Export defaults to innocent camera-style filenames (`IMG_xxxx.png`) so mode and timestamp aren't leaked (opt-out toggle restores `spectre_{mode}_{yyyymmdd_hhmmss}.png`). Passphrases remain strictly in volatile RAM by default (`localStorage` persistence is opt-in and explicitly warns about browser extension access).
+
+### Six Attack Styles (M1–M6)
+
+| Mode | Bit Plane | Cover Transform | Posture |
+| --- | --- | --- | --- |
+| **M1 · Ghost Byte** | `0` | Identity | Invisible (`> 50 dB` PSNR, `> 0.995` SSIM); detectable by plane-0 histograms at high fill |
+| **M2 · Adversarial Storm** | `0` | Key-seeded per-pixel noise wash (1–14) | Whole-frame plane-0 scramble resembles adversarial perturbation |
+| **M3 · Edge Camo** | `0` | Quantized integer Sobel bucket ranking (`width = 8`) | Concentrates payload into top 35% edges; 100% cover→stego rank-stable without original |
+| **M4 · Spectral Fringe** | `2` | Horizontal chromatic R/B split (1–14 px) | Leaves bit-plane 0 untouched; defeats naive plane-0 LSB scanners |
+| **M5 · Datamosh Veil** | `0` | Key-seeded horizontal band shifts + RGB channel rotations | Aesthetic glitch camouflage |
+| **M6 · Double Exposure** | `1–0` | 2 bpp buried second image (`0..192 → 0..255` stretch) | Full visual shadow layer |
+
+### Protocol & Security Docs
+- Normative **VG v2** & **VG v1** wire specification (including pinned forward Fisher-Yates pseudocode): [docs/protocol.md](docs/protocol.md)
+- Honest threat model, extension exposure notes, and vulnerability reporting: [SECURITY.md](SECURITY.md)
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+
+---
 
 ## Honest Threat Model
 
-- **What it defends against:** casual visual inspection, accidental exposure, cleartext scraping (XOR keystream masking), and naive plane-0 LSB scanners (when using M4 Spectral Fringe).
-- **What it does NOT defend against:** statistical steganalysis (RS-analysis, chi-square attacks on bit-0 modes), lossy re-encoding (JPEG/social media recompression destroys LSB payloads), or a determined adversary who knows or guesses the key.
-- **Key recovery:** Keys are never uploaded or recoverable. If you forget the key, the payload cannot be decoded.
+- **What VG v2 defends against:** unauthorized decryption, passphrase brute-forcing (600k PBKDF2-SHA256 + 256-bit keyspace), many-time-pad crib dragging (per-message 128-bit salt), plaintext magic/length oracles, in-transit bit tampering (dual AES-256-GCM), casual visual observation, and naive plane-0 LSB scanners (via M4 Spectral Fringe).
+- **What it does NOT defend against:** statistical steganalysis (RS-analysis / chi-square on bit-0 modes at high fill ratios), lossy transport (JPEG / social-media recompression destroys spatial-domain LSB payloads), or compromised browser extensions if you opt in to `localStorage` key persistence.
+- **No key recovery:** Forgotten passphrases are permanently unrecoverable.
+
+---
 
 ## Development & Verification
 
+Fast verification requires **no Playwright browser download**:
+
 ```bash
 npm install
-npm run dev          # Local dev server
-npm run build        # Strict TypeScript check + production Vite bundle
-npm test             # Unit tests + Acceptance Gates A, B, C, D, E, G, I
-npm run test:e2e     # Playwright E2E + Acceptance Gates F & H (export integrity + axe-core a11y)
-npm run test:all     # Full verification pipeline
+npm run verify:light   # Typecheck + ESLint + all Vitest unit/property/fuzz/golden gates (~4 s)
+npm run test:coverage  # V8 statement/branch/function coverage report
+npm run bench          # Uninstrumented 20-run p50/p95 performance harness (Gate E)
+npm run test:mutation  # Executable src/core/ mutation testing gate (>= 65% required)
 ```
 
-### Acceptance Gates
+Full browser E2E & WCAG 2.1 AA accessibility verification (requires Chromium via `npx playwright install chromium`):
+
+```bash
+npm run build          # Strict TypeScript check + Vite production bundle (~38 KB gzipped)
+npm run test:e2e       # Playwright E2E export byte-equality + axe-core Dark/Light + 360px (Gates F, H)
+npm run test:all       # Full pipeline (verify:light + build + test:e2e)
+```
+
+### Executable Acceptance Gates
 
 | Gate | Scope | Implementation |
 | --- | --- | --- |
-| GATE-A | 10,000 property-based random round-trips (all modes, keys, capacity-edge, 6-script Unicode, Emoji, M6) | `tests/gates/gate-a-roundtrip.test.ts` |
-| GATE-B | Visual invisibility on 200-image corpus (mean PSNR > 50 dB, mean SSIM > 0.995) | `tests/gates/gate-b-invisibility.test.ts` |
-| GATE-C | Plane-0 PoV Chi-Square scanner resistance (M4 natural > 90%, M1 embedded > 90%) | `tests/gates/gate-c-scanner.test.ts` |
-| GATE-D | M3 Edge Camo rank stability across 200 covers (recomputed strictly from stego, 100% pass) | `tests/gates/gate-d-edge-stability.test.ts` |
-| GATE-E | Performance budgets (2048² Ghost median < 300 ms, 12 bit-planes @ 1400² < 50 ms, Diff < 32 ms) | `tests/gates/gate-e-perf.test.ts` |
-| GATE-F | Browser PNG export byte-identical pixel round-trip + fresh-context decode | `tests/e2e/spectre.e2e.spec.ts` |
-| GATE-G | Malicious & corrupted bitstream fuzzing (typed errors only, 40 MP allocation guard) | `tests/gates/gate-g-fuzz.test.ts` |
-| GATE-H | WCAG 2.1 AA axe-core zero critical/serious violations (dark & light) + keyboard + 360px | `tests/e2e/spectre.e2e.spec.ts` |
-| GATE-I | Canonical golden vector SHA-256 verification (`fixtures/parrot.png`, key `nightcity-2077`) | `tests/gates/gate-i-golden.test.ts` |
+| **GATE-A** | 10,000 randomized property round-trips (dynamic seed, replayable via `GATE_A_SEED`) + VG v2 property suite + 250 KB on 1400² stress + M6 | `tests/gates/gate-a-roundtrip.test.ts` |
+| **GATE-B** | Visual invisibility on 200-image corpus (mean PSNR > 50 dB, mean SSIM > 0.995) | `tests/gates/gate-b-invisibility.test.ts` |
+| **GATE-C** | Plane-0 PoV Chi-Square scanner resistance (M4 natural > 90%, M1 embedded > 90%) | `tests/gates/gate-c-scanner.test.ts` |
+| **GATE-D** | M3 Edge Camo rank stability across 200 covers (recomputed strictly from stego, 100% pass) | `tests/gates/gate-d-edge-stability.test.ts` |
+| **GATE-E** | 20-run p50/p95 benchmarks (2048² VG v1 & VG v2 600k KDF, 12 bit-planes @ 1400², cached Diff) | `tests/gates/gate-e-perf.test.ts` |
+| **GATE-F** | Live browser PNG export byte-identical pixel round-trip + OPSEC filename + fresh-context VG v2 decode | `tests/e2e/spectre.e2e.spec.ts` |
+| **GATE-G** | Malicious & corrupted bitstream fuzzing + non-overlapping error taxonomy + 40 MP allocation guard | `tests/gates/gate-g-fuzz.test.ts` |
+| **GATE-H** | WCAG 2.1 AA axe-core zero critical/serious violations (Dark & Light) + keyboard flow + 360px | `tests/e2e/spectre.e2e.spec.ts` |
+| **GATE-I** | Canonical golden vector SHA-256 verification (`fixtures/parrot.png`, key `nightcity-2077`) | `tests/gates/gate-i-golden.test.ts` |
+| **VG v2 + E3** | RFC 8439 ChaCha20 test vector, salt uniqueness, GCM tamper separation, OPSEC storage, 30 s worker watchdog | `tests/core/vg2-crypto.test.ts` |
