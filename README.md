@@ -51,9 +51,46 @@
 | **M6 · Double Exposure** | `1–0` | 2 bpp buried second image (`0..192 → 0..255` stretch) | Full visual shadow layer |
 
 ### Protocol & Security Docs
-- Normative **VG v2** & **VG v1** wire specification (including pinned forward Fisher-Yates pseudocode): [docs/protocol.md](docs/protocol.md)
+- Normative **VG v2** & **VG v1** wire specification (including pinned forward Fisher-Yates pseudocode & worked 4-pixel vector): [docs/protocol.md](docs/protocol.md)
+- Known Limitations & Failure Mode Register (FM-01..07, EQ-01..11, live closure status): [docs/limitations.md](docs/limitations.md)
 - Honest threat model, extension exposure notes, and vulnerability reporting: [SECURITY.md](SECURITY.md)
 - Release history: [CHANGELOG.md](CHANGELOG.md)
+
+---
+
+## Operational Doctrine — The Last-Pixel Rule
+
+```text
+THE LAST-PIXEL RULE: The stego image must be the FINAL artifact.
+Nothing may modify a single pixel after embedding.
+
+Pipeline order (normative):
+  edit -> grade -> grain -> crop -> resize -> FINAL FRAME -> EMBED -> export PNG -> attach as FILE
+  EMBED IS ALWAYS LAST.
+```
+
+Apply film grain **before** embedding so the payload rides inside the grain texture. Post-embed grain, crop, resize, screenshots, or inline chat uploads destroy bit-plane payloads. Always share as a **file attachment** (Discord file upload, email attachment, cloud link, AirDrop, Signal original).
+
+<details>
+<summary>Failure Diagnostic Decision Tree ("My payload didn't survive")</summary>
+
+```text
+Extraction failed?
+├─ WRONG_MODE (probe found valid VG v2/v1 header under a sibling mode)
+│    -> Switch to detected mode. Payload INTACT.
+├─ PAYLOAD_TAMPERED (VG v2 header authenticated, payload GCM tag failed)
+│    -> Right passphrase & mode, but pixels inside payload were modified in transit.
+├─ AUTH_FAILED (VG v2) or MAGIC_MISMATCH (VG v1)
+│    ├─ File passed through chat/social/screenshot/edit pipeline?
+│    │    -> YES: Re-encoding/transcode destroyed bit plane. Re-embed & attach as FILE.
+│    └─ NO transfer hops -> Wrong passphrase or wrong mode.
+├─ CORRUPT_LENGTH / PAYLOAD_TRUNCATED
+│    -> Crop, resize, or post-embed grain damaged payload.
+└─ INVALID_UTF8 / WRONG_KEY (VG v1 legacy)
+     -> Unauthenticated VG v1 payload corrupted or wrong passphrase.
+```
+
+</details>
 
 ---
 
@@ -80,7 +117,8 @@ npm run test:mutation  # Executable src/core/ mutation testing gate (>= 65% requ
 Full browser E2E & WCAG 2.1 AA accessibility verification (requires Chromium via `npx playwright install chromium`):
 
 ```bash
-npm run build          # Strict TypeScript check + Vite production bundle (~38 KB gzipped)
+npm run build          # Strict TypeScript check + Vite production bundle (~40 KB gzipped)
+npm run check:bundle   # Enforced <= 350 KB gzipped bundle size budget (EQ-05)
 npm run test:e2e       # Playwright E2E export byte-equality + axe-core Dark/Light + 360px (Gates F, H)
 npm run test:all       # Full pipeline (verify:light + build + test:e2e)
 ```

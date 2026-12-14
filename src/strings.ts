@@ -15,7 +15,10 @@ export const STRINGS = {
   ingest: {
     coverHeading: '01 / COVER CARRIER',
     coverDropTitle: 'DROP COVER IMAGE OR BROWSE',
-    coverDropHint: 'PNG, JPEG, WebP, AVIF up to 30 MB. Downsampled locally to <= 1400 px.',
+    coverDropHint:
+      'PNG, JPEG, WebP, AVIF up to 30 MB. Downsampled locally to <= 1400 px; alpha flattened to opaque sRGB.',
+    alphaFlattenedNote:
+      'Alpha channel flattened to opaque sRGB on ingest (transparency is discarded and never carries payload bits).',
     guestHeading: 'HIDDEN GUEST IMAGE (2 BPP)',
     guestDropTitle: 'DROP BURIED IMAGE OR BROWSE',
     guestDropHint: 'Center-cropped if larger than cover; stretched on decode.',
@@ -65,6 +68,19 @@ export const STRINGS = {
     jpegWarning:
       'PNG / lossless WebP / GIF-safe export only. JPEG recompression or lossy messaging apps (SMS, WhatsApp standard, X/Twitter re-encode) will destroy LSB-class payloads. Share as lossless PNG (e.g., Discord file upload, Signal original, Drive, email attachment).'
   },
+  delivery: {
+    heading: 'DELIVERY RULES — THE LAST-PIXEL RULE',
+    ruleLine:
+      'THE LAST-PIXEL RULE: The stego image must be the FINAL artifact. Nothing may modify a single pixel after embedding.',
+    pipelineLine:
+      'edit -> grade -> grain -> crop -> resize -> FINAL FRAME -> EMBED -> export PNG -> attach as FILE (EMBED IS ALWAYS LAST)',
+    grainTip:
+      'Apply film grain BEFORE embedding so the payload rides inside the grain texture — post-embed grain destroys LSBs.',
+    safeChannels:
+      'SAFE (attach as FILE): Discord file upload, email attachment, cloud link (Drive/Dropbox/S3), AirDrop, Signal original/file.',
+    unsafeChannels:
+      'UNSAFE (destroys payload): inline chat image previews, screenshots, social feeds (X/IG/WhatsApp standard), "Save Image" from chat clients, or any crop/resize/filter after embed.'
+  },
   decode: {
     heading: 'PAYLOAD RECOVERY',
     modeLabel: 'ATTACK MODE USED',
@@ -75,6 +91,8 @@ export const STRINGS = {
     copyCta: 'COPY PLAINTEXT',
     copiedCta: 'COPIED',
     downloadBuriedCta: 'SAVE BURIED PNG',
+    recoveryHelpCta: 'RECOVERY HELP ▸',
+    recoveryHelpCloseCta: 'HIDE RECOVERY HELP ▾',
     errAuthFailed:
       'Authentication failed — wrong passphrase, wrong mode, or corrupted header (was this saved as JPEG?)',
     errPayloadTampered:

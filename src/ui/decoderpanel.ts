@@ -1,4 +1,11 @@
-import { ATTACK_MODES, MODE_CATALOG, type AttackMode, type PixelBuffer } from '../core/types.ts';
+import {
+  ATTACK_MODES,
+  MODE_CATALOG,
+  StegoError,
+  type AttackMode,
+  type PixelBuffer,
+  type StegoErrorCode
+} from '../core/types.ts';
 import { STRINGS } from '../strings.ts';
 import { runDecodeAsync } from '../workers/client.ts';
 import { exportStegoPng } from './exporter.ts';
@@ -124,11 +131,83 @@ export function createDecoderPanel(
 
   actionBar.append(extractBtn, decodeStatus);
 
-  // Error area (AC-08.4: all failures land here, never unhandled)
+  // Error area (AC-08.4) + Recovery Help diagnostic tree (AC-FM01.2)
+  const errorRow = document.createElement('div');
+  errorRow.className = 'hidden';
+  errorRow.style.display = 'flex';
+  errorRow.style.flexDirection = 'column';
+  errorRow.style.gap = '0.55rem';
+
   const errorBox = document.createElement('div');
   errorBox.className = 'inline-error hidden';
   errorBox.setAttribute('role', 'alert');
   errorBox.dataset.testid = 'decode-extract-error';
+
+  const recoveryToggleBtn = document.createElement('button');
+  recoveryToggleBtn.type = 'button';
+  recoveryToggleBtn.className = 'secondary-btn hidden';
+  recoveryToggleBtn.style.alignSelf = 'flex-start';
+  recoveryToggleBtn.dataset.testid = 'decode-recovery-help-btn';
+  recoveryToggleBtn.textContent = STRINGS.decode.recoveryHelpCta;
+
+  const recoveryPanel = document.createElement('div');
+  recoveryPanel.className = 'recovery-panel hidden';
+  recoveryPanel.dataset.testid = 'decode-recovery-tree';
+
+  const recoveryDiagnosis = document.createElement('div');
+  recoveryDiagnosis.className = 'recovery-diagnosis';
+  recoveryDiagnosis.dataset.testid = 'decode-recovery-diagnosis';
+
+  const recoveryTreePre = document.createElement('pre');
+  recoveryTreePre.className = 'code-block';
+  recoveryTreePre.textContent = [
+    'FAILURE DIAGNOSTIC TREE ("My payload did not survive"):',
+    '├─ WRONG_MODE (valid VG v2/v1 header found in a sibling mode)',
+    '│    -> Switch Attack Mode dropdown to the detected mode. Payload INTACT.',
+    '├─ PAYLOAD_TAMPERED (VG v2 header authenticated, payload GCM tag failed)',
+    '│    -> Right passphrase & mode, but pixels inside payload were modified in transit.',
+    '├─ AUTH_FAILED (VG v2) or MAGIC_MISMATCH (VG v1)',
+    '│    ├─ Passed through chat/social/screenshot/resize/grain pipeline?',
+    '│    │    -> YES: Re-encoding/transcode destroyed bit plane. Re-embed & attach as FILE.',
+    '│    └─ NO transfer hops -> Wrong passphrase or wrong mode. Retry passphrase candidates.',
+    '├─ CORRUPT_LENGTH / PAYLOAD_TRUNCATED',
+    '│    -> Header partially survived; crop, resize, or post-embed grain damaged payload.',
+    '└─ INVALID_UTF8 / WRONG_KEY (VG v1 legacy)',
+    '     -> Unauthenticated VG v1 bitstream corrupted or wrong key.',
+    '',
+    STRINGS.delivery.ruleLine,
+    STRINGS.delivery.pipelineLine
+  ].join('\n');
+
+  recoveryPanel.append(recoveryDiagnosis, recoveryTreePre);
+  errorRow.append(errorBox, recoveryToggleBtn, recoveryPanel);
+
+  function describeFailureBranch(code: StegoErrorCode | null): string {
+    switch (code) {
+      case 'WRONG_MODE':
+        return 'DIAGNOSIS [WRONG_MODE]: Payload is INTACT — select the detected mode in the Attack Mode dropdown and extract again.';
+      case 'PAYLOAD_TAMPERED':
+        return 'DIAGNOSIS [PAYLOAD_TAMPERED]: Passphrase and mode are CORRECT, but pixel bits inside the payload were altered in transit (tampering, filter, or partial corruption).';
+      case 'AUTH_FAILED':
+      case 'MAGIC_MISMATCH':
+        return 'DIAGNOSIS [AUTH_FAILED / MAGIC_MISMATCH]: First double-check passphrase spelling and Attack Mode. If the file passed through any chat preview, screenshot, social upload, resize, or post-embed grain, transport transcoding destroyed the bit plane.';
+      case 'CORRUPT_LENGTH':
+      case 'PAYLOAD_TRUNCATED':
+        return 'DIAGNOSIS [CORRUPT_LENGTH / PAYLOAD_TRUNCATED]: The image was cropped, resized, or edited after embedding. Re-embed on the final frame and share as a lossless PNG file attachment.';
+      case 'INVALID_UTF8':
+      case 'WRONG_KEY':
+        return 'DIAGNOSIS [INVALID_UTF8 / WRONG_KEY]: Unauthenticated VG v1 payload failed UTF-8 validation — retry passphrase or check for bit corruption.';
+      default:
+        return 'DIAGNOSIS: Verify the image is the original unmodified lossless PNG exported directly from SPECTRE//STEGO.';
+    }
+  }
+
+  recoveryToggleBtn.addEventListener('click', () => {
+    const isHidden = recoveryPanel.classList.toggle('hidden');
+    recoveryToggleBtn.textContent = isHidden
+      ? STRINGS.decode.recoveryHelpCta
+      : STRINGS.decode.recoveryHelpCloseCta;
+  });
 
   // Output box
   const outputBox = document.createElement('div');
@@ -193,8 +272,13 @@ export function createDecoderPanel(
   });
 
   function clearOutput(): void {
+    errorRow.classList.add('hidden');
     errorBox.textContent = '';
     errorBox.classList.add('hidden');
+    recoveryToggleBtn.classList.add('hidden');
+    recoveryToggleBtn.textContent = STRINGS.decode.recoveryHelpCta;
+    recoveryPanel.classList.add('hidden');
+    recoveryDiagnosis.textContent = '';
     outputBox.classList.add('hidden');
     outputBox.classList.remove('flash-success');
     plaintextPre.textContent = '';
@@ -269,9 +353,13 @@ export function createDecoderPanel(
       }
       flashSuccess();
     } catch (err) {
+      const code: StegoErrorCode | null = err instanceof StegoError ? err.code : null;
       errorBox.textContent =
         err instanceof Error ? err.message : STRINGS.decode.errCorruptLength;
+      errorRow.classList.remove('hidden');
       errorBox.classList.remove('hidden');
+      recoveryDiagnosis.textContent = describeFailureBranch(code);
+      recoveryToggleBtn.classList.remove('hidden');
       decodeStatus.textContent = 'Extraction failed.';
     } finally {
       busy = false;
@@ -281,7 +369,7 @@ export function createDecoderPanel(
   });
 
   syncKeyVisibility();
-  panel.append(header, dropzone.element, modeField, keyField, actionBar, errorBox, outputBox);
+  panel.append(header, dropzone.element, modeField, keyField, actionBar, errorRow, outputBox);
   wrapper.appendChild(panel);
 
   return {

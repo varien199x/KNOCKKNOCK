@@ -91,8 +91,10 @@ export const MODE_CATALOG: Record<AttackMode, ModeMeta> = {
     id: 'mask',
     code: 'M6',
     name: 'Double Exposure',
-    shortDesc: 'Buries a full second image inside the lowest 2 bits of every RGB channel.',
-    threatPosture: 'Carries a 2-bpp visual shadow; revealed via level-stretched extraction.',
+    shortDesc:
+      'Buries a 2-bpp quantized second image in bits 1–0 of RGB (visible signature — art/watermarks, not covert).',
+    threatPosture:
+      'Quantized 2-bpp layer leaves a measurable plane-1/0 signature; suitable for art/watermarks, weak for secrecy.',
     bitPlane: 'bits 1-0',
     hasSlider: false,
     sliderDefault: 1,

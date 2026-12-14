@@ -1,5 +1,6 @@
 import type { AttackMode, EmbedStats, PixelBuffer } from '../../core/types.ts';
 import { STRINGS } from '../../strings.ts';
+import { createDeliveryRulesCard } from '../deliveryrules.ts';
 import { exportStegoPng } from '../exporter.ts';
 import { createStatsPanel } from '../stats.ts';
 import { createBitPlaneView } from './bitplaneview.ts';
@@ -151,6 +152,8 @@ export function createOutputLab(config: {
   jpegWarning.dataset.testid = 'jpeg-warning';
   jpegWarning.textContent = STRINGS.output.jpegWarning;
 
+  const deliveryCard = createDeliveryRulesCard('output-delivery-rules');
+
   section.append(
     header,
     stage,
@@ -159,6 +162,7 @@ export function createOutputLab(config: {
     statsPanel.element,
     exportBar,
     jpegWarning,
+    deliveryCard,
     liveStatus
   );
 

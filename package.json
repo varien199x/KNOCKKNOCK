@@ -1,12 +1,13 @@
 {
   "name": "spectre-stego",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "SPECTRE//STEGO — Zero-backend, client-side authenticated steganographic payload injector, forensic analyzer, and recovery suite (VG v2 / v1)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "check:bundle": "tsx scripts/check-bundle-size.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

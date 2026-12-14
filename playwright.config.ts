@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const allBrowsers = process.env.CI_ALL_BROWSERS === '1';
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
@@ -11,12 +13,13 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:45773',
     trace: 'on-first-retry'
   },
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] }
-    }
-  ],
+  projects: allBrowsers
+    ? [
+        { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+        { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+        { name: 'webkit', use: { ...devices['Desktop Safari'] } }
+      ]
+    : [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'npm run preview -- --host 127.0.0.1 --port 45773 --strictPort',
     url: 'http://127.0.0.1:45773',

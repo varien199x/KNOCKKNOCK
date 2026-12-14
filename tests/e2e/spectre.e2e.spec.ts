@@ -15,16 +15,19 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
   }) => {
     await page.goto('/');
 
-    // Default state: Ghost Byte active, VG v2 selected, Run disabled, remember-key unchecked
+    // Default state: Ghost Byte active, VG v2 selected, Delivery Rules visible (AC-FM01.1)
     await expect(page.getByTestId('mode-card-ghost')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('protocol-version-select')).toHaveValue('v2');
     await expect(page.getByTestId('remember-key-checkbox')).not.toBeChecked();
+    await expect(page.getByTestId('first-run-delivery-rules')).toBeVisible();
+    await expect(page.getByTestId('first-run-delivery-rules')).toContainText('LAST-PIXEL RULE');
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
-    // Upload cover image (AC-01.1, AC-01.4)
+    // Upload cover image (AC-01.1, AC-01.4, alpha-flattening disclosure)
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
     await expect(page.getByTestId('cover-loaded-info')).toBeVisible();
     await expect(page.getByTestId('cover-loaded-info')).toContainText('512×512');
+    await expect(page.getByTestId('cover-alpha-note')).toContainText(/alpha channel flattened/i);
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
     // Multi-script + Emoji payload (AC-03.3)
@@ -36,12 +39,13 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
     await expect(page.getByTestId('run-attack-btn')).toBeEnabled();
     await page.getByTestId('run-attack-btn').click();
 
-    // Output Lab appears on Result tab with cosmetic DOM scanline overlay
+    // Output Lab appears on Result tab with cosmetic DOM scanline overlay + Delivery Rules card
     await expect(page.getByTestId('output-lab')).toBeVisible();
     await expect(page.getByTestId('lab-tab-result')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('scanline-overlay')).toBeVisible();
     await expect(page.getByTestId('stat-psnr')).toContainText('dB');
     await expect(page.getByTestId('jpeg-warning')).toBeVisible();
+    await expect(page.getByTestId('output-delivery-rules')).toBeVisible();
 
     // Snapshot raw canvas pixel bytes BEFORE download (AC-07.2)
     const canvasPixelsBase64 = await page.evaluate(() => {
@@ -126,12 +130,18 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
     await expect(freshPage.getByTestId('decode-plaintext')).toHaveText(secretPayload);
     await expect(freshPage.getByTestId('decode-meta')).toContainText('VG v2 AUTHENTICATED');
 
-    // Wrong key diagnostic check (VG v2 -> Authentication failed)
+    // Wrong key diagnostic check (VG v2 -> Authentication failed) + Recovery Help tree (AC-FM01.2)
     await freshPage.getByTestId('decode-key-input').fill('wrong-key');
     await freshPage.getByTestId('decode-run-btn').click();
     await expect(freshPage.getByTestId('decode-extract-error')).toBeVisible();
     await expect(freshPage.getByTestId('decode-extract-error')).toContainText(
       /authentication failed/i
+    );
+    await expect(freshPage.getByTestId('decode-recovery-help-btn')).toBeVisible();
+    await freshPage.getByTestId('decode-recovery-help-btn').click();
+    await expect(freshPage.getByTestId('decode-recovery-tree')).toBeVisible();
+    await expect(freshPage.getByTestId('decode-recovery-diagnosis')).toContainText(
+      /AUTH_FAILED/i
     );
 
     // Wrong mode diagnostic check (select Fringe for a Ghost PNG with right key -> Wrong mode)

@@ -2,6 +2,19 @@
 
 All notable changes to **SPECTRE//STEGO (KNOCKKNOCK)** are documented in this file.
 
+## [2.1.0] - 2026-12-14
+
+### Operational Resilience & Disclosures (FM-01, §3 Accepted Limitations)
+- **Known Limitations & Failure Mode Register:** Committed normative `docs/limitations.md` tracking FM-01..FM-07 and EQ-01..EQ-11 with explicit mitigations, disclosures, and Phase 2 deferrals.
+- **THE LAST-PIXEL RULE & Delivery Rules card (`AC-FM01.1`):** Added prominent safe-vs-unsafe channel & pipeline order cards in the Inject workspace, Output Lab, Field Manual, and README.
+- **Decode Recovery Help tree (`AC-FM01.2`):** Added an interactive failure-tree diagnostic panel on Decode errors mapping `WRONG_MODE`, `PAYLOAD_TAMPERED`, `AUTH_FAILED`, `MAGIC_MISMATCH`, `CORRUPT_LENGTH`, `PAYLOAD_TRUNCATED`, and `INVALID_UTF8` to actionable root causes.
+- **Accepted Limitation disclosures:** Disclosed alpha-channel flattening directly on cover ingest, clarified M6 Double Exposure as 2-bpp quantized (not invisible), and strictly separated VG v1 legacy "obfuscated" wording from VG v2 "encrypted & authenticated".
+
+### CI & Protocol Verification (EQ-05, EQ-06, EQ-08, EQ-09)
+- **Enforced bundle size gate (`EQ-05`):** Added `scripts/check-bundle-size.ts` (`npm run check:bundle`) asserting total gzipped `dist/` `<= 350 KB`.
+- **Cross-OS & multi-browser CI (`EQ-06`, `EQ-08`):** Added `macos-latest` golden-vector determinism leg and Chromium/Firefox/WebKit Playwright matrix in `.github/workflows/ci.yml`.
+- **Worked 4-pixel Fisher-Yates vector (`EQ-09`):** Documented exact step-by-step 2×2 forward Fisher-Yates trace (`key="test"`) in `docs/protocol.md` and pinned it in `tests/core/protocol.test.ts`.
+
 ## [2.0.0] - 2026-12-14
 
 ### Security (A1–A5)

@@ -6,7 +6,9 @@ import {
   packWirePayload,
   parseWireHeader
 } from '../../src/core/codec/header.ts';
-import { createKeyedSlotCursor } from '../../src/core/codec/order.ts';
+import { createKeyedSlotCursor, expandKeyedSlots } from '../../src/core/codec/order.ts';
+import { computeBaseDiff, renderAmplifiedDiff } from '../../src/core/forensics/diff.ts';
+import { extractBitPlane } from '../../src/core/forensics/bitplane.ts';
 import { computeWorkingDimensions, flattenOpaqueRgba } from '../../src/core/imageops/normalize.ts';
 import { embedStego } from '../../src/core/embed/index.ts';
 import { decodeStego } from '../../src/core/decode/index.ts';
@@ -117,5 +119,37 @@ describe('Core VG v1 Protocol Invariants', () => {
   it('formats normative export filenames spectre_{mode}_{yyyymmdd_hhmmss}.png (AC-07.1)', () => {
     const dt = new Date(2026, 11, 14, 9, 5, 7);
     expect(STRINGS.exportFilename('fringe', dt)).toBe('spectre_fringe_20261214_090507.png');
+  });
+
+  it('EQ-09: matches the worked 4-pixel forward Fisher-Yates example in docs/protocol.md', () => {
+    expect(fnv1a32('ord:test')).toBe(0x8b685576);
+    const slots = Array.from(expandKeyedSlots(2, 2, 'test', 12));
+    expect(slots).toEqual([12, 13, 14, 0, 1, 2, 8, 9, 10, 4, 5, 6]);
+  });
+
+  it('forensic diff and bit-plane extractors preserve red=darken, green=brighten, and bilevel masks', () => {
+    const orig = {
+      width: 2,
+      height: 1,
+      data: new Uint8ClampedArray([100, 100, 100, 255, 100, 100, 100, 255])
+    };
+    const mod = {
+      width: 2,
+      height: 1,
+      data: new Uint8ClampedArray([98, 100, 100, 255, 102, 100, 100, 255])
+    };
+    const cache = computeBaseDiff(orig, mod);
+    const diffRgba = renderAmplifiedDiff(cache, 16);
+    // Pixel 0 darkened -> Red boosted, Green at suppressed base
+    expect(diffRgba[0]).toBeGreaterThan(diffRgba[1]);
+    // Pixel 1 brightened -> Green boosted, Red at suppressed base
+    expect(diffRgba[5]).toBeGreaterThan(diffRgba[4]);
+
+    const plane0 = extractBitPlane(mod, 0, 0);
+    expect(plane0[0]).toBe(0); // 98 is even
+    expect(plane0[4]).toBe(0); // 102 is even
+    const plane1 = extractBitPlane(mod, 0, 1);
+    expect(plane1[0]).toBe(255); // 98 & 2 !== 0
+    expect(plane1[4]).toBe(255); // 102 & 2 !== 0
   });
 });

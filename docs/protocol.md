@@ -52,6 +52,27 @@ for i from 0 to N - 1:
 ```
 
 - **Bit-plane write op:** `value = (value & ~(1 << p)) | (bit << p)` where `p = 0` for `M1/M2/M3/M5` and `p = 2` for `M4`.
+
+### A.4 Worked 4-Pixel Forward Fisher-Yates Example (Normative Interop Vector)
+
+To eliminate any ambiguity for third-party decoder authors, here is an exact step-by-step trace on a `2×2` image (`N = 4` pixels `[0, 1, 2, 3]`) using VG v1 key `"test"` (`seed = fnv1a32("ord:test") = 0x8b685576 = 2338870646`):
+
+```text
+Initial array: a = [0, 1, 2, 3]
+
+i = 0 (remaining = 4): rng() = 0.896135712 -> j = 0 + floor(r * 4) = 3
+  swap(a[0], a[3]) -> a = [3, 1, 2, 0] -> emit pixel 3 -> RGBA offsets [12, 13, 14]
+i = 1 (remaining = 3): rng() = 0.827782661 -> j = 1 + floor(r * 3) = 3
+  swap(a[1], a[3]) -> a = [3, 0, 2, 1] -> emit pixel 0 -> RGBA offsets [0, 1, 2]
+i = 2 (remaining = 2): rng() = 0.123155478 -> j = 2 + floor(r * 2) = 2
+  swap(a[2], a[2]) -> a = [3, 0, 2, 1] -> emit pixel 2 -> RGBA offsets [8, 9, 10]
+i = 3 (remaining = 1): rng() = 0.821805180 -> j = 3 + floor(r * 1) = 3
+  swap(a[3], a[3]) -> a = [3, 0, 2, 1] -> emit pixel 1 -> RGBA offsets [4, 5, 6]
+
+Emitted 12-slot RGBA sequence: [12, 13, 14, 0, 1, 2, 8, 9, 10, 4, 5, 6]
+```
+
+This exact vector is pinned by unit test in `tests/core/protocol.test.ts`.
 - **Two-stage decode & tamper separation:**
   1. Read `salt` (16 B), derive subkeys, read `encHeader` (22 B), authenticate & decrypt `innerHeader` with `AAD = salt`. Failure -> `AUTH_FAILED` (or `WRONG_MODE` if another mode authenticates).
   2. Validate `0 < L <= 5_000_000` and `(54 + L) * 8 <= effectiveCapacityBits`. Capacity failure -> `PAYLOAD_TRUNCATED`.

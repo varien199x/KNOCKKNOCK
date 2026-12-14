@@ -7,7 +7,7 @@ on:
 
 jobs:
   verify-light:
-    name: Typecheck, Lint, Gates (A-E, G, I) & Coverage
+    name: Typecheck, Lint, Gates (A-E, G, I), Coverage, Mutation & Bundle Budget
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,13 +32,38 @@ jobs:
       - name: Run Core Mutation Score Gate (>= 65%)
         run: npm run test:mutation
 
-      - name: Production Build
-        run: npm run build
+      - name: Production Build & Enforced Bundle Size Budget (<= 350 KB gzipped)
+        run: npm run build && npm run check:bundle
+
+  golden-cross-os:
+    name: Cross-OS Golden & Crypto Determinism (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify GATE-I Golden Hashes & VG v2 Crypto Vectors
+        run: npx vitest run tests/gates/gate-i-golden.test.ts tests/core/vg2-crypto.test.ts tests/core/protocol.test.ts
 
   e2e-browser:
-    name: Browser E2E & Accessibility Gates (F, H)
+    name: Browser E2E & Accessibility Gates (${{ matrix.browser }})
     runs-on: ubuntu-latest
     needs: verify-light
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@v4
 
@@ -53,8 +78,10 @@ jobs:
       - name: Build production SPA
         run: npm run build
 
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Install Playwright ${{ matrix.browser }}
+        run: npx playwright install --with-deps ${{ matrix.browser }}
 
       - name: Run E2E & Axe-Core Accessibility Gates (F, H)
-        run: npm run test:e2e
+        env:
+          CI_ALL_BROWSERS: '1'
+        run: npx playwright test --project=${{ matrix.browser }}

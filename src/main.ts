@@ -6,6 +6,7 @@ import { MODE_CATALOG, type AttackMode, type ProtocolVersion } from './core/type
 import { loadPrefs, savePrefs, type PersistedPrefs } from './state/store.ts';
 import { STRINGS } from './strings.ts';
 import { createDecoderPanel } from './ui/decoderpanel.ts';
+import { createDeliveryRulesCard } from './ui/deliveryrules.ts';
 import { createDropzone, ingestImageFile, type IngestedImage } from './ui/ingest.ts';
 import { createFieldManualPanel } from './ui/manual.ts';
 import { createModeSelector } from './ui/modeselector.ts';
@@ -162,7 +163,8 @@ function mountApp(): void {
     }
   });
 
-  coverPanel.append(coverHeader, coverDropzone.element);
+  const firstRunDeliveryCard = createDeliveryRulesCard('first-run-delivery-rules');
+  coverPanel.append(coverHeader, coverDropzone.element, firstRunDeliveryCard);
 
   // 02 / Attack Style
   const stylePanel = document.createElement('section');

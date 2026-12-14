@@ -377,13 +377,20 @@ export function createDropzone(config: {
         ? `${origText} → ${workText} (downsampled) | ${sizeKb} KB`
         : `${origText} | ${workText} | ${sizeKb} KB`;
 
+      const alphaNote = document.createElement('div');
+      alphaNote.className = 'loaded-dims';
+      alphaNote.dataset.testid = `${config.id}-alpha-note`;
+      alphaNote.textContent = info.wasDownsampled
+        ? `Working copy capped at <= 1400 px. ${STRINGS.ingest.alphaFlattenedNote}`
+        : STRINGS.ingest.alphaFlattenedNote;
+
       const replaceBtn = document.createElement('button');
       replaceBtn.type = 'button';
       replaceBtn.className = 'secondary-btn';
       replaceBtn.textContent = 'REPLACE';
       replaceBtn.addEventListener('click', () => input.click());
 
-      meta.append(nameEl, dimsEl);
+      meta.append(nameEl, dimsEl, alphaNote);
       loadedBar.append(thumb, meta, replaceBtn);
     },
     showError(message: string | null): void {
