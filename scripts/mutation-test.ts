@@ -67,6 +67,12 @@ const MUTANTS: MutantSpec[] = [
     replacement: 'if (payloadLength > VG_MAX_PAYLOAD_BYTES)'
   },
   {
+    id: 'utf8-bom-strip',
+    file: 'src/core/codec/header.ts',
+    target: 'ignoreBOM: true',
+    replacement: 'ignoreBOM: false'
+  },
+  {
     id: 'xor-mask-bypass',
     file: 'src/core/codec/mask.ts',
     target: 'out[i] = input[i] ^ ksByte;',
