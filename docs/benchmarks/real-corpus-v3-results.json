@@ -1,0 +1,711 @@
+{
+  "generatedAt": "2026-12-15T15:02:02.222Z",
+  "elapsedSec": 417.7,
+  "corpusCount": 180,
+  "overall": {
+    "totalTrials": 402,
+    "embedOk": 400,
+    "embedFail": 2,
+    "tierCounts": {
+      "T0": 265,
+      "T1": 83,
+      "T2": 52
+    },
+    "meanPsnr": 46.91,
+    "minPsnr": 23.94,
+    "meanSsim": 0.9814,
+    "minSsim": 0.7155,
+    "pngPass": 400,
+    "mozjpegQ95Pass": 400,
+    "mozjpegQ90Pass": 400,
+    "mozjpegQ85Pass": 400,
+    "mozjpegQ80Pass": 400,
+    "turboQ80Pass": 400,
+    "doubleQ85Pass": 399,
+    "wrongPassAuthFailed": 400,
+    "stretchMozjpegQ75Pass": 400,
+    "stretchWebpQ80Pass": 110
+  },
+  "byClass": {
+    "kodak-film-scan": {
+      "totalTrials": 48,
+      "embedOk": 48,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 29,
+        "T1": 13,
+        "T2": 6
+      },
+      "meanPsnr": 46.08,
+      "minPsnr": 35.98,
+      "meanSsim": 0.9868,
+      "minSsim": 0.9289,
+      "pngPass": 48,
+      "mozjpegQ95Pass": 48,
+      "mozjpegQ90Pass": 48,
+      "mozjpegQ85Pass": 48,
+      "mozjpegQ80Pass": 48,
+      "turboQ80Pass": 48,
+      "doubleQ85Pass": 48,
+      "wrongPassAuthFailed": 48,
+      "stretchMozjpegQ75Pass": 48,
+      "stretchWebpQ80Pass": 16
+    },
+    "div2k-dslr-photo": {
+      "totalTrials": 223,
+      "embedOk": 223,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 156,
+        "T1": 49,
+        "T2": 18
+      },
+      "meanPsnr": 48.2,
+      "minPsnr": 31.09,
+      "meanSsim": 0.9864,
+      "minSsim": 0.7798,
+      "pngPass": 223,
+      "mozjpegQ95Pass": 223,
+      "mozjpegQ90Pass": 223,
+      "mozjpegQ85Pass": 223,
+      "mozjpegQ80Pass": 223,
+      "turboQ80Pass": 223,
+      "doubleQ85Pass": 223,
+      "wrongPassAuthFailed": 223,
+      "stretchMozjpegQ75Pass": 223,
+      "stretchWebpQ80Pass": 56
+    },
+    "real-pre-jpeg-q90": {
+      "totalTrials": 48,
+      "embedOk": 48,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 31,
+        "T1": 14,
+        "T2": 3
+      },
+      "meanPsnr": 46.65,
+      "minPsnr": 36.22,
+      "meanSsim": 0.9881,
+      "minSsim": 0.9344,
+      "pngPass": 48,
+      "mozjpegQ95Pass": 48,
+      "mozjpegQ90Pass": 48,
+      "mozjpegQ85Pass": 48,
+      "mozjpegQ80Pass": 48,
+      "turboQ80Pass": 48,
+      "doubleQ85Pass": 48,
+      "wrongPassAuthFailed": 48,
+      "stretchMozjpegQ75Pass": 48,
+      "stretchWebpQ80Pass": 11
+    },
+    "real-grayscale": {
+      "totalTrials": 47,
+      "embedOk": 47,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 44,
+        "T1": 3,
+        "T2": 0
+      },
+      "meanPsnr": 49.15,
+      "minPsnr": 35.87,
+      "meanSsim": 0.9899,
+      "minSsim": 0.9071,
+      "pngPass": 47,
+      "mozjpegQ95Pass": 47,
+      "mozjpegQ90Pass": 47,
+      "mozjpegQ85Pass": 47,
+      "mozjpegQ80Pass": 47,
+      "turboQ80Pass": 47,
+      "doubleQ85Pass": 47,
+      "wrongPassAuthFailed": 47,
+      "stretchMozjpegQ75Pass": 47,
+      "stretchWebpQ80Pass": 3
+    },
+    "real-ui-screenshot": {
+      "totalTrials": 18,
+      "embedOk": 18,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 5,
+        "T1": 4,
+        "T2": 9
+      },
+      "meanPsnr": 39.65,
+      "minPsnr": 23.94,
+      "meanSsim": 0.9124,
+      "minSsim": 0.7155,
+      "pngPass": 18,
+      "mozjpegQ95Pass": 18,
+      "mozjpegQ90Pass": 18,
+      "mozjpegQ85Pass": 18,
+      "mozjpegQ80Pass": 18,
+      "turboQ80Pass": 18,
+      "doubleQ85Pass": 18,
+      "wrongPassAuthFailed": 18,
+      "stretchMozjpegQ75Pass": 18,
+      "stretchWebpQ80Pass": 8
+    },
+    "real-text-document": {
+      "totalTrials": 18,
+      "embedOk": 16,
+      "embedFail": 2,
+      "tierCounts": {
+        "T0": 0,
+        "T1": 0,
+        "T2": 16
+      },
+      "meanPsnr": 33.72,
+      "minPsnr": 24.47,
+      "meanSsim": 0.9274,
+      "minSsim": 0.7919,
+      "pngPass": 16,
+      "mozjpegQ95Pass": 16,
+      "mozjpegQ90Pass": 16,
+      "mozjpegQ85Pass": 16,
+      "mozjpegQ80Pass": 16,
+      "turboQ80Pass": 16,
+      "doubleQ85Pass": 15,
+      "wrongPassAuthFailed": 16,
+      "stretchMozjpegQ75Pass": 16,
+      "stretchWebpQ80Pass": 16
+    }
+  },
+  "bySubSlice": {
+    "kodak-film-scan": {
+      "totalTrials": 48,
+      "embedOk": 48,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 29,
+        "T1": 13,
+        "T2": 6
+      },
+      "meanPsnr": 46.08,
+      "minPsnr": 35.98,
+      "meanSsim": 0.9868,
+      "minSsim": 0.9289,
+      "pngPass": 48,
+      "mozjpegQ95Pass": 48,
+      "mozjpegQ90Pass": 48,
+      "mozjpegQ85Pass": 48,
+      "mozjpegQ80Pass": 48,
+      "turboQ80Pass": 48,
+      "doubleQ85Pass": 48,
+      "wrongPassAuthFailed": 48,
+      "stretchMozjpegQ75Pass": 48,
+      "stretchWebpQ80Pass": 16
+    },
+    "div2k-standard-photo": {
+      "totalTrials": 103,
+      "embedOk": 103,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 80,
+        "T1": 19,
+        "T2": 4
+      },
+      "meanPsnr": 48.95,
+      "minPsnr": 31.85,
+      "meanSsim": 0.9888,
+      "minSsim": 0.7798,
+      "pngPass": 103,
+      "mozjpegQ95Pass": 103,
+      "mozjpegQ90Pass": 103,
+      "mozjpegQ85Pass": 103,
+      "mozjpegQ80Pass": 103,
+      "turboQ80Pass": 103,
+      "doubleQ85Pass": 103,
+      "wrongPassAuthFailed": 103,
+      "stretchMozjpegQ75Pass": 103,
+      "stretchWebpQ80Pass": 20
+    },
+    "div2k-high-contrast": {
+      "totalTrials": 55,
+      "embedOk": 55,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 30,
+        "T1": 17,
+        "T2": 8
+      },
+      "meanPsnr": 46.77,
+      "minPsnr": 31.09,
+      "meanSsim": 0.9782,
+      "minSsim": 0.804,
+      "pngPass": 55,
+      "mozjpegQ95Pass": 55,
+      "mozjpegQ90Pass": 55,
+      "mozjpegQ85Pass": 55,
+      "mozjpegQ80Pass": 55,
+      "turboQ80Pass": 55,
+      "doubleQ85Pass": 55,
+      "wrongPassAuthFailed": 55,
+      "stretchMozjpegQ75Pass": 55,
+      "stretchWebpQ80Pass": 21
+    },
+    "div2k-smooth-low-contrast": {
+      "totalTrials": 17,
+      "embedOk": 17,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 16,
+        "T1": 1,
+        "T2": 0
+      },
+      "meanPsnr": 50.26,
+      "minPsnr": 40.85,
+      "meanSsim": 0.9923,
+      "minSsim": 0.9651,
+      "pngPass": 17,
+      "mozjpegQ95Pass": 17,
+      "mozjpegQ90Pass": 17,
+      "mozjpegQ85Pass": 17,
+      "mozjpegQ80Pass": 17,
+      "turboQ80Pass": 17,
+      "doubleQ85Pass": 17,
+      "wrongPassAuthFailed": 17,
+      "stretchMozjpegQ75Pass": 17,
+      "stretchWebpQ80Pass": 0
+    },
+    "div2k-low-light": {
+      "totalTrials": 48,
+      "embedOk": 48,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 30,
+        "T1": 12,
+        "T2": 6
+      },
+      "meanPsnr": 47.53,
+      "minPsnr": 36.08,
+      "meanSsim": 0.9889,
+      "minSsim": 0.944,
+      "pngPass": 48,
+      "mozjpegQ95Pass": 48,
+      "mozjpegQ90Pass": 48,
+      "mozjpegQ85Pass": 48,
+      "mozjpegQ80Pass": 48,
+      "turboQ80Pass": 48,
+      "doubleQ85Pass": 48,
+      "wrongPassAuthFailed": 48,
+      "stretchMozjpegQ75Pass": 48,
+      "stretchWebpQ80Pass": 15
+    },
+    "real-pre-jpeg-q90": {
+      "totalTrials": 48,
+      "embedOk": 48,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 31,
+        "T1": 14,
+        "T2": 3
+      },
+      "meanPsnr": 46.65,
+      "minPsnr": 36.22,
+      "meanSsim": 0.9881,
+      "minSsim": 0.9344,
+      "pngPass": 48,
+      "mozjpegQ95Pass": 48,
+      "mozjpegQ90Pass": 48,
+      "mozjpegQ85Pass": 48,
+      "mozjpegQ80Pass": 48,
+      "turboQ80Pass": 48,
+      "doubleQ85Pass": 48,
+      "wrongPassAuthFailed": 48,
+      "stretchMozjpegQ75Pass": 48,
+      "stretchWebpQ80Pass": 11
+    },
+    "real-grayscale": {
+      "totalTrials": 47,
+      "embedOk": 47,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 44,
+        "T1": 3,
+        "T2": 0
+      },
+      "meanPsnr": 49.15,
+      "minPsnr": 35.87,
+      "meanSsim": 0.9899,
+      "minSsim": 0.9071,
+      "pngPass": 47,
+      "mozjpegQ95Pass": 47,
+      "mozjpegQ90Pass": 47,
+      "mozjpegQ85Pass": 47,
+      "mozjpegQ80Pass": 47,
+      "turboQ80Pass": 47,
+      "doubleQ85Pass": 47,
+      "wrongPassAuthFailed": 47,
+      "stretchMozjpegQ75Pass": 47,
+      "stretchWebpQ80Pass": 3
+    },
+    "real-ui-screenshot": {
+      "totalTrials": 18,
+      "embedOk": 18,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 5,
+        "T1": 4,
+        "T2": 9
+      },
+      "meanPsnr": 39.65,
+      "minPsnr": 23.94,
+      "meanSsim": 0.9124,
+      "minSsim": 0.7155,
+      "pngPass": 18,
+      "mozjpegQ95Pass": 18,
+      "mozjpegQ90Pass": 18,
+      "mozjpegQ85Pass": 18,
+      "mozjpegQ80Pass": 18,
+      "turboQ80Pass": 18,
+      "doubleQ85Pass": 18,
+      "wrongPassAuthFailed": 18,
+      "stretchMozjpegQ75Pass": 18,
+      "stretchWebpQ80Pass": 8
+    },
+    "real-text-document": {
+      "totalTrials": 18,
+      "embedOk": 16,
+      "embedFail": 2,
+      "tierCounts": {
+        "T0": 0,
+        "T1": 0,
+        "T2": 16
+      },
+      "meanPsnr": 33.72,
+      "minPsnr": 24.47,
+      "meanSsim": 0.9274,
+      "minSsim": 0.7919,
+      "pngPass": 16,
+      "mozjpegQ95Pass": 16,
+      "mozjpegQ90Pass": 16,
+      "mozjpegQ85Pass": 16,
+      "mozjpegQ80Pass": 16,
+      "turboQ80Pass": 16,
+      "doubleQ85Pass": 15,
+      "wrongPassAuthFailed": 16,
+      "stretchMozjpegQ75Pass": 16,
+      "stretchWebpQ80Pass": 16
+    }
+  },
+  "byPayloadBytes": {
+    "32B": {
+      "totalTrials": 180,
+      "embedOk": 180,
+      "embedFail": 0,
+      "tierCounts": {
+        "T0": 147,
+        "T1": 22,
+        "T2": 11
+      },
+      "meanPsnr": 51.66,
+      "minPsnr": 37.73,
+      "meanSsim": 0.9971,
+      "minSsim": 0.9823,
+      "pngPass": 180,
+      "mozjpegQ95Pass": 180,
+      "mozjpegQ90Pass": 180,
+      "mozjpegQ85Pass": 180,
+      "mozjpegQ80Pass": 180,
+      "turboQ80Pass": 180,
+      "doubleQ85Pass": 179,
+      "wrongPassAuthFailed": 180,
+      "stretchMozjpegQ75Pass": 180,
+      "stretchWebpQ80Pass": 37
+    },
+    "512B": {
+      "totalTrials": 180,
+      "embedOk": 179,
+      "embedFail": 1,
+      "tierCounts": {
+        "T0": 102,
+        "T1": 53,
+        "T2": 24
+      },
+      "meanPsnr": 44.82,
+      "minPsnr": 31.87,
+      "meanSsim": 0.986,
+      "minSsim": 0.9289,
+      "pngPass": 179,
+      "mozjpegQ95Pass": 179,
+      "mozjpegQ90Pass": 179,
+      "mozjpegQ85Pass": 179,
+      "mozjpegQ80Pass": 179,
+      "turboQ80Pass": 179,
+      "doubleQ85Pass": 179,
+      "wrongPassAuthFailed": 179,
+      "stretchMozjpegQ75Pass": 179,
+      "stretchWebpQ80Pass": 50
+    },
+    "4096B": {
+      "totalTrials": 42,
+      "embedOk": 41,
+      "embedFail": 1,
+      "tierCounts": {
+        "T0": 16,
+        "T1": 8,
+        "T2": 17
+      },
+      "meanPsnr": 35.2,
+      "minPsnr": 23.94,
+      "meanSsim": 0.8924,
+      "minSsim": 0.7155,
+      "pngPass": 41,
+      "mozjpegQ95Pass": 41,
+      "mozjpegQ90Pass": 41,
+      "mozjpegQ85Pass": 41,
+      "mozjpegQ80Pass": 41,
+      "turboQ80Pass": 41,
+      "doubleQ85Pass": 41,
+      "wrongPassAuthFailed": 41,
+      "stretchMozjpegQ75Pass": 41,
+      "stretchWebpQ80Pass": 23
+    }
+  },
+  "requiredFailures": [
+    {
+      "id": "real-text-document/doc_paper_twocol.png",
+      "contentClass": "real-text-document",
+      "subSlice": "real-text-document",
+      "width": 1024,
+      "height": 768,
+      "payloadBytes": 32,
+      "capacityBytes": 4460,
+      "embedOk": true,
+      "failureDetails": [
+        "2x_q85:PAYLOAD_TAMPERED"
+      ],
+      "tierUsed": 2,
+      "psnr": 39.39,
+      "ssim": 0.991,
+      "pngOk": true,
+      "q95Ok": true,
+      "q90Ok": true,
+      "q85Ok": true,
+      "q80Ok": true,
+      "q80Corr": 24,
+      "turboQ80Ok": true,
+      "doubleQ85Ok": false,
+      "wrongPassAuthFailed": true,
+      "stretchQ75Ok": true,
+      "stretchWebpQ80Ok": true
+    },
+    {
+      "id": "real-text-document/doc_paper_twocol.png",
+      "contentClass": "real-text-document",
+      "subSlice": "real-text-document",
+      "width": 1024,
+      "height": 768,
+      "payloadBytes": 512,
+      "capacityBytes": 4460,
+      "embedOk": false,
+      "embedError": "TRANSPORT_SELF_CHECK_FAILED: M7 Deepwater closed-loop JPEG Q80 verification failed across all permitted quantization tiers on this cover image. Try a different photograph or a shorter payload — no silent fallback to LSB was performed."
+    },
+    {
+      "id": "real-text-document/doc_paper_twocol.png",
+      "contentClass": "real-text-document",
+      "subSlice": "real-text-document",
+      "width": 1024,
+      "height": 768,
+      "payloadBytes": 4096,
+      "capacityBytes": 4460,
+      "embedOk": false,
+      "embedError": "TRANSPORT_SELF_CHECK_FAILED: M7 Deepwater closed-loop JPEG Q80 verification failed across all permitted quantization tiers on this cover image. Try a different photograph or a shorter payload — no silent fallback to LSB was performed."
+    }
+  ],
+  "steganalysis": {
+    "realPhotoCount": 124,
+    "m7Deepwater": {
+      "32B": {
+        "nStego": 124,
+        "dctPeriodicity": {
+          "auc": 0.4929,
+          "ciLow": 0.4272,
+          "ciHigh": 0.5685
+        },
+        "plane0PoV": {
+          "auc": 0.5115,
+          "ciLow": 0.4637,
+          "ciHigh": 0.5523
+        },
+        "rsSpatial": {
+          "auc": 0.5046,
+          "ciLow": 0.4316,
+          "ciHigh": 0.579
+        }
+      },
+      "512B": {
+        "nStego": 124,
+        "dctPeriodicity": {
+          "auc": 0.6245,
+          "ciLow": 0.554,
+          "ciHigh": 0.6976
+        },
+        "plane0PoV": {
+          "auc": 0.5138,
+          "ciLow": 0.4661,
+          "ciHigh": 0.5547
+        },
+        "rsSpatial": {
+          "auc": 0.4646,
+          "ciLow": 0.395,
+          "ciHigh": 0.5367
+        }
+      },
+      "4096B": {
+        "nStego": 23,
+        "dctPeriodicity": {
+          "auc": 0.9979,
+          "ciLow": 0.9926,
+          "ciHigh": 1
+        },
+        "plane0PoV": {
+          "auc": 0.5365,
+          "ciLow": 0.4537,
+          "ciHigh": 0.6255
+        },
+        "rsSpatial": {
+          "auc": 0.3994,
+          "ciLow": 0.2984,
+          "ciHigh": 0.5112
+        }
+      }
+    },
+    "m1GhostV2": {
+      "1%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "rsSpatial": {
+          "auc": 0.4269,
+          "ciLow": 0.3069,
+          "ciHigh": 0.5537
+        }
+      },
+      "5%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "rsSpatial": {
+          "auc": 0.77,
+          "ciLow": 0.6613,
+          "ciHigh": 0.8819
+        }
+      },
+      "10%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "rsSpatial": {
+          "auc": 0.9619,
+          "ciLow": 0.9175,
+          "ciHigh": 0.9944
+        }
+      },
+      "25%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5047,
+          "ciLow": 0.435,
+          "ciHigh": 0.5781
+        },
+        "rsSpatial": {
+          "auc": 0.9988,
+          "ciLow": 0.995,
+          "ciHigh": 1
+        }
+      },
+      "50%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5528,
+          "ciLow": 0.4719,
+          "ciHigh": 0.6294
+        },
+        "rsSpatial": {
+          "auc": 1,
+          "ciLow": 1,
+          "ciHigh": 1
+        }
+      }
+    },
+    "m4FringeV2": {
+      "1%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "plane2PoV": {
+          "auc": 0.5088,
+          "ciLow": 0.3806,
+          "ciHigh": 0.6391
+        }
+      },
+      "5%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5016,
+          "ciLow": 0.4294,
+          "ciHigh": 0.5756
+        },
+        "plane2PoV": {
+          "auc": 0.5363,
+          "ciLow": 0.4031,
+          "ciHigh": 0.6637
+        }
+      },
+      "10%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "plane2PoV": {
+          "auc": 0.5681,
+          "ciLow": 0.4294,
+          "ciHigh": 0.6913
+        }
+      },
+      "25%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "plane2PoV": {
+          "auc": 0.6787,
+          "ciLow": 0.5541,
+          "ciHigh": 0.7894
+        }
+      },
+      "50%": {
+        "n": 40,
+        "plane0PoV": {
+          "auc": 0.5022,
+          "ciLow": 0.4297,
+          "ciHigh": 0.5763
+        },
+        "plane2PoV": {
+          "auc": 0.8619,
+          "ciLow": 0.7744,
+          "ciHigh": 0.9313
+        }
+      }
+    }
+  }
+}

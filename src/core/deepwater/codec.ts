@@ -249,8 +249,9 @@ function writeBytesToDctBlocks(
     }
 
     const blockStartBit = bitIdx;
-    // Up to 2 passes if clamping against [0, 255] dampens the QIM shift (V3 §3.3)
-    for (let pass = 0; pass < 2; pass++) {
+    // Up to 4 passes if clamping against [0, 255] dampens the QIM shift (V3 §3.3).
+    // Non-clipped blocks exit immediately on pass 0 (zero overhead on normal photos).
+    for (let pass = 0; pass < 4; pass++) {
       dct8x8(spatial, coeffs, scratch);
 
       let bCur = blockStartBit;
@@ -267,6 +268,29 @@ function writeBytesToDctBlocks(
       }
 
       idct8x8(coeffs, spatial, scratch);
+
+      // Orthogonal DC headroom shift (Tier 0 & Tier 1 where overshoot is small):
+      // on true single-rail-clipped blocks (bright skies/white margins with minV >= 64,
+      // or dark regions with maxV <= 191), shifting all 64 pixels uniformly changes only
+      // F[0,0] (untouched by decode) so 100% of the AC STDM projection survives without
+      // clipping. Tier 2 (delta > 24) and full-range high-contrast text-edge blocks skip
+      // the shift to preserve PSNR and avoid opposite-rail JPEG ringing.
+      if (delta <= 24) {
+        let minV = Infinity;
+        let maxV = -Infinity;
+        for (let k = 0; k < 64; k++) {
+          const v = spatial[k] + 128;
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+        if (maxV > 255 && minV >= 64) {
+          const shift = Math.min(maxV - 255, minV - 32);
+          for (let k = 0; k < 64; k++) spatial[k] -= shift;
+        } else if (minV < 0 && maxV <= 191) {
+          const shift = Math.min(-minV, 223 - maxV);
+          for (let k = 0; k < 64; k++) spatial[k] += shift;
+        }
+      }
 
       let clipped = false;
       for (let k = 0; k < 64; k++) {
@@ -737,9 +761,9 @@ export async function embedDeepwater(
           const transDec = await decodeDeepwater(transcoded, options.key, {
             preDerivedKeys: derivedKeys
           });
-          // Require generous RS headroom (<= 4 corrected symbols at Q-10) on lower tiers
+          // Require strict RS headroom (<= 2 corrected symbols at Q-10) on lower tiers
           const isLastTier = tier === profileParams.stepTiers.length - 1;
-          const marginOk = isLastTier || (transDec.correctedSymbols ?? 0) <= 4;
+          const marginOk = isLastTier || (transDec.correctedSymbols ?? 0) <= 2;
           if (transDec.text === message && marginOk) {
             selfCheckPassed = true;
           }

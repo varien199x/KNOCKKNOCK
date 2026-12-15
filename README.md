@@ -50,6 +50,7 @@ Success in one property never implies success in another:
 4. **Stealth (Measured, Not Overstated):** Visually subtle and robust to the listed transforms; **statistical detectability depends on image content and occupancy**. Our own CI steganalysis suite (`src/core/forensics/steganalysis.ts`) measures plane-0/1/2 PoV chi-square, spatial RS asymmetry, and M7 DCT periodicity — all targeted detectors separate embedded test images cleanly (`AUC = 1.000` at test fill rates). Do not rely on steganographic stealth against forensic steganalysis.
 
 ### Protocol & Engineering Specifications
+- Real-Image Corpus Transport & Steganalysis Report (`180` real images, `402` trials, `124` Kodak + DIV2K photographs): [docs/benchmarks/real-corpus-v3-report.md](docs/benchmarks/real-corpus-v3-report.md) ([manifest](corpus/manifest.json), [raw JSON](docs/benchmarks/real-corpus-v3-results.json))
 - Normative **VG v3 / M7 Deepwater** protocol spec: [docs/protocol-v3.md](docs/protocol-v3.md)
 - Normative **VG v2 & VG v1** spatial wire specification: [docs/protocol.md](docs/protocol.md)
 - v3.0.0 release-blocking engineering spec: [docs/V3-DEEPWATER.md](docs/V3-DEEPWATER.md)
@@ -63,7 +64,9 @@ Success in one property never implies success in another:
 
 | Check | Measured Result | Implementation |
 | --- | --- | --- |
-| **Independent MozJPEG Q95–Q80 + 2× Q85 (10 content classes)** | **100% exact decode** (`photo-natural`, `low-light`, `flat-smooth`, `random-noise`, `screenshot-ui`, `text-lineart`, `pre-jpeg`, `alpha-grayscale`, `high-texture`, `unusual-aspect`) + 32 B / 512 B / 4 KiB cells on 1024² | `tests/gates/gate-v3-transport.test.ts` |
+| **Real-Image Corpus Transport (`180` real images, `402` trials)** | **384/384 (`100%`)** on Kodak 24 + DIV2K 100 + Pre-JPEG Q90 24 + Grayscale 20 + UI 6 across PNG, MozJPEG Q95–Q80, `libjpeg-turbo` Q80, `2× Q85`, wrong-key `AUTH_FAILED`, and stretch Q75 (real-photo mean `46.1–50.3 dB` PSNR, `0.986–0.992` SSIM); pure-white dense serif text doc (`doc_paper_twocol.png`) had `2` clean closed-loop rejections + `1` `2× Q85` miss; stretch WebP Q80 `27.5%` | [real-corpus-v3-report.md](docs/benchmarks/real-corpus-v3-report.md) & `scripts/eval-real-corpus.ts` |
+| **Real-Photo Steganalysis (`124` Kodak + DIV2K photos, 95% CI)** | M7 DCT periodicity (`delta ∈ {16,24,40}`): `32 B = 0.493 [0.427, 0.569]`, `512 B = 0.625 [0.554, 0.698]`, `4096 B = 0.998 [0.993, 1.000]`; M1 Ghost RS asymmetry: `0.770` (`5%`) → `0.962` (`10%`) → `1.000` (`50%`); M4 Fringe Plane-2 PoV: `0.568` (`10%`) → `0.862` (`50%`) | [real-corpus-v3-results.json](docs/benchmarks/real-corpus-v3-results.json) |
+| **CI Synthetic 10-Class MozJPEG Q95–Q80 + 2× Q85** | **100% exact decode** across all 10 CI slices + 32 B / 512 B / 4 KiB cells on 1024² on every PR/push | `tests/gates/gate-v3-transport.test.ts` |
 | **Independent Python Cross-Validation** | Deterministic VG v3 vectors decode byte-identically in Python (`PIL` + `numpy` + `cryptography`) after MozJPEG Q80 4:2:0 | `scripts/independent_v3_decoder.py` & `tests/core/vg3-deepwater.test.ts` |
 | **Production KDF & M7 1 MP Performance (V3 §11)** | Argon2id 64 MiB `p95 = 121.7 ms` (<= 1.5 s); M7 1 MP embed w/ Q80 self-check excl. KDF `p95 = 244.5 ms` (<= 3 s); M7 1 MP decode excl. KDF `p95 = 6.5 ms` (<= 2 s) | `tests/gates/gate-e-perf.test.ts` |
 | **Honest Steganalysis Suite (V3 §10)** | `Ghost-Plane0 AUC = 1.000`, `Fringe-Plane2 AUC = 1.000`, `Ghost-RS AUC = 1.000`, `M7-DCT AUC = 1.000` (proves detectors work & prevents overclaiming) | `tests/gates/gate-v3-steganalysis.test.ts` |
@@ -72,7 +75,7 @@ Success in one property never implies success in another:
 | **Production Bundle & Zero-Network CSP** | **`101.50 KB` gzipped** (`29.0%` of 350 KB budget, Argon2id WASM included); `0` external network requests & `0` CSP violations verified in Playwright | `scripts/check-bundle-size.ts` & `tests/e2e/spectre.e2e.spec.ts` |
 | **Browser E2E & Accessibility (GATE-F, H)** | M7 Deepwater -> PNG export -> native MozJPEG Q80 -> fresh-context auto-decode; 0 critical/serious axe-core violations (Dark & Light); 0 horizontal overflow @ 360px | `tests/e2e/spectre.e2e.spec.ts` |
 
-> **Corpus scope note:** CI runs our deterministic 10-class corpus (`tests/helpers/corpus.ts`) on every PR/push so builds remain self-contained and reproducible without downloading multi-gigabyte external datasets; large external photographic corpora (e.g., BOSSBase/DIV2K, 1,000+ photos per cell) can be wired directly into the same `gate-v3-transport.test.ts` harness.
+> **Corpus scope note:** CI runs our deterministic 10-class corpus (`tests/helpers/corpus.ts`) on every PR/push so builds remain self-contained; our retained real-image evaluation ([docs/benchmarks/real-corpus-v3-report.md](docs/benchmarks/real-corpus-v3-report.md), [corpus/manifest.json](corpus/manifest.json)) exercises 180 real/real-derived images (`24` Kodak film scans + `100` ETH Zurich DIV2K DSLR photos + `24` pre-JPEG Q90 + `20` grayscale + `12` Chromium UI/document renders) via `scripts/eval-real-corpus.ts`. Reaching V3-DEEPWATER §7/§8's full 1,000-photo-per-cell scale remains an open benchmark expansion tracked transparently in the report.
 
 ---
 

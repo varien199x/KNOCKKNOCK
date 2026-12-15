@@ -201,9 +201,10 @@ def rs_decode_conf(cw: bytes, nsym: int, confs):
     if direct is not None:
         return direct
     order = sorted(range(len(cw)), key=lambda i: confs[i])
-    low = sum(1 for i in order if confs[i] < 0.45)
+    max_erasures = max(2, (nsym * 3) // 4)
+    low = min(max_erasures, sum(1 for i in order if confs[i] < 0.35))
     for count in sorted(
-        set(c for c in [low, max(4, nsym // 2), (nsym * 3) // 4, nsym - 2, nsym] if 0 < c <= nsym)
+        set(c for c in [low, max(4, nsym // 4), nsym // 2, (nsym * 65) // 100, max_erasures] if 0 < c <= max_erasures)
     ):
         res = rs_decode(cw, nsym, order[:count])
         if res is not None:

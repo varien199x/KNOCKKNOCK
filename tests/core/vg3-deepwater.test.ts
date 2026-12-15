@@ -300,4 +300,38 @@ describe('Track B & C: VG v3 Cryptography, DCT/QIM, Reed-Solomon & Unified Decod
       }
     }
   });
+
+  it('orthogonal DC headroom shift preserves M7 AC signal on pure-white and pure-black rail-clipped blocks', async () => {
+    const w = 256;
+    const h = 256;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) {
+      const val = y < h / 2 ? 255 : 0; // Top half pure #ffffff rail, bottom half pure #000000 rail
+      for (let x = 0; x < w; x++) {
+        const off = (y * w + x) * 4;
+        data[off] = val;
+        data[off + 1] = val;
+        data[off + 2] = val;
+        data[off + 3] = 255;
+      }
+    }
+    const railCover = { width: w, height: h, data };
+    const payload = 'DC headroom shift preserves AC projection on pure white/black rails.';
+    const embedded = await embedDeepwater(railCover, {
+      mode: 'deepwater',
+      key: STRONG_KEY,
+      message: payload,
+      robustProfile: 'ROBUST_Q80'
+    });
+    expect(embedded.stats.robustTierUsed).toBeLessThanOrEqual(1);
+    const q80 = await transcodeJpegIndependent(embedded.output, 80, 'mozjpeg');
+    const q85a = await transcodeJpegIndependent(embedded.output, 85, 'mozjpeg');
+    const q85b = await transcodeJpegIndependent(q85a, 85, 'mozjpeg');
+    const decQ80 = await decodeAutoAsync(q80, STRONG_KEY);
+    const dec2x85 = await decodeAutoAsync(q85b, STRONG_KEY);
+    expect(decQ80.kind).toBe('text');
+    expect(dec2x85.kind).toBe('text');
+    if (decQ80.kind === 'text') expect(decQ80.text).toBe(payload);
+    if (dec2x85.kind === 'text') expect(dec2x85.text).toBe(payload);
+  });
 });
