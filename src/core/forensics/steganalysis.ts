@@ -90,7 +90,7 @@ export function computeRsAsymmetry(image: PixelBuffer): number {
  * Measures mean closeness of the 4 STDM differential projections to integer multiples of `delta`.
  * Natural images yield ~0.50; heavily embedded M7 images yield > 0.55..0.95.
  */
-export function computeM7DctPeriodicity(image: PixelBuffer, delta = 14): number {
+export function computeM7DctPeriodicity(image: PixelBuffer, delta = 16): number {
   const { width, height, data } = image;
   const bx = Math.floor(width / 8);
   const by = Math.floor(height / 8);

@@ -341,8 +341,9 @@ export function rsDecodeWithConfidence(
     (a, b) => byteConfidences[a] - byteConfidences[b]
   );
 
-  // Cap guessed erasures at ~65% of nsym so >= 35% parity remains for error correction & verification
-  const maxGuessedErasures = Math.max(2, Math.floor(nsym * 0.65));
+  // Cap guessed erasures at 75% of nsym so >= 25% parity (>= 8 bytes on RS(128,96))
+  // remains for error correction & syndrome verification before AES-256-GCM checks the tag
+  const maxGuessedErasures = Math.max(2, Math.floor(nsym * 0.75));
   const lowConfCount = Math.min(
     maxGuessedErasures,
     indices.filter((i) => byteConfidences[i] < 0.35).length
@@ -353,6 +354,7 @@ export function rsDecodeWithConfidence(
         lowConfCount,
         Math.min(maxGuessedErasures, Math.max(4, Math.floor(nsym * 0.25))),
         Math.min(maxGuessedErasures, Math.floor(nsym * 0.5)),
+        Math.min(maxGuessedErasures, Math.floor(nsym * 0.65)),
         maxGuessedErasures
       ].filter((c) => c > 0 && c <= maxGuessedErasures)
     )

@@ -55,7 +55,7 @@ Each 8×8 block carries **4 bits** across 4 disjoint mid-frequency AC differenti
   - `bit = 0`: `p* = 2*delta * round(p / (2*delta))`
   - `bit = 1`: `p* = 2*delta * round((p - delta) / (2*delta)) + delta`
   - Update: `d = (p* - p) / sqrt(2)`; `F[idxA] += d`; `F[idxB] -= d`.
-- **Post-Clipping Re-Projection:** If IDCT + `[0, 255]` clamping clips any pixel in the 8×8 block, run 1 additional FDCT→QIM→IDCT compensation pass on that block.
+- **Orthogonal DC Headroom Shift & Post-Clipping Re-Projection:** On Tier 0 and Tier 1 (`delta <= 24`), if a block clips against only one luminance rail (`max > 255` with `min >= 64`, or `min < 0` with `max <= 191`), shift all 64 spatial luma pixels uniformly inward by `min(overshoot, oppositeHeadroom - 32)`. Because a uniform shift modifies only DC (`F[0,0]`, never read by decode), 100% of the mid-frequency AC STDM projection survives without clipping. Clipped blocks run up to 4 FDCT→QIM→IDCT convergence passes (unclipped blocks exit immediately on pass 0).
 - **QIM Decode:** `scaled = p / delta`, `k = round(scaled)`, `bit = abs(k) & 1`, `confidence = max(0, 1 - 2 * abs(scaled - k)) ∈ [0, 1]`.
 
 ### Named Profiles & Adaptive Tiers
@@ -121,7 +121,7 @@ orderNonce = OKM[96..108)  # RFC 8439 ChaCha20 96-bit nonce (counter = 1)
 
 - Field: $\text{GF}(2^8)$ with primitive polynomial `0x11d` ($x^8 + x^4 + x^3 + x^2 + 1$), generator $\alpha = 2$, first consecutive root `fcr = 0` (`g(x) = \prod_{i=0}^{nsym-1}(x - \alpha^i)`).
 - Per-byte confidence = `min(bitConfidence[0..7])`.
-- Decoding attempts direct Berlekamp-Massey error-only decode first; on failure, progressively marks up to `floor(nsym * 0.65)` lowest-confidence byte positions as erasures for Forney error-and-erasure decoding, strictly verifying zero post-correction syndromes.
+- Decoding attempts direct Berlekamp-Massey error-only decode first; on failure, progressively marks up to `floor(nsym * 0.75)` lowest-confidence byte positions as erasures for Forney error-and-erasure decoding, strictly verifying zero post-correction syndromes prior to AES-256-GCM tag verification.
 
 ---
 
@@ -129,5 +129,5 @@ orderNonce = OKM[96..108)  # RFC 8439 ChaCha20 96-bit nonce (counter = 1)
 
 - Minimum cover size: `totalBlocks >= 424` (e.g., `>= 176×176 px`). Smaller images return `ROBUST_COVER_UNSUITABLE`.
 - Usable bytes: `payloadBlocks = totalBlocks - 220 - 108`, `rawBytes = floor(payloadBlocks * 4 / 8)`, chunked by `RS(128, 96)` (`ROBUST_Q80`) or `RS(128, 104)` (`ROBUST_Q85`), minus `16` bytes for the payload AES-GCM tag.
-- **Closed-Loop Verification:** For `tier = 0, 1, 2`: embed -> decode raw pixels -> simulate baseline ISO/IEC 10918-1 JPEG 4:2:0 loss in pure TypeScript (`src/core/deepwater/selfcheck.ts`: full-range BT.601 RGB↔YCbCr, 4:2:0 chroma subsampling, Annex K luma & chroma 8×8 DCT quantization) at `targetQuality - 10` (`Q70` Annex K ≈ MozJPEG `Q80` Robidoux + trellis) -> decode transcoded pixels -> require exact byte match and `<= 4` corrected symbols on lower tiers. If all tiers fail, throw `TRANSPORT_SELF_CHECK_FAILED` — **never silently fall back to spatial LSB**.
+- **Closed-Loop Verification:** For `tier = 0, 1, 2`: embed -> decode raw pixels -> simulate baseline ISO/IEC 10918-1 JPEG 4:2:0 loss in pure TypeScript (`src/core/deepwater/selfcheck.ts`: full-range BT.601 RGB↔YCbCr, 4:2:0 chroma subsampling, Annex K luma & chroma 8×8 DCT quantization) at `targetQuality - 10` (`Q70` Annex K ≈ MozJPEG `Q80` Robidoux + trellis) -> decode transcoded pixels -> require exact byte match and `<= 2` corrected symbols on lower tiers. If all tiers fail, throw `TRANSPORT_SELF_CHECK_FAILED` — **never silently fall back to spatial LSB**.
 - **Unified Auto-Decode:** Probe VG v3 outer metadata (`< 1 ms`) -> if found, decode VG v3 authoritatively (never downgrade on `AUTH_FAILED`) -> else probe VG v2 spatial (salt-deduped KDF cache) -> else probe VG v1 legacy.
