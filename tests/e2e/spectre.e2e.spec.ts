@@ -32,10 +32,9 @@ test.describe('GATE-F & V3 DEEPWATER: Export Integrity, MozJPEG Q80 Survival, Au
 
     await page.goto('/');
 
-    // Default profile is Robust (M7 Deepwater), remember-key unchecked, Delivery Rules visible
+    // Default profile is Robust (M7 Deepwater), remember-key unchecked, primary CTA disabled
     await expect(page.getByTestId('profile-card-robust')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('remember-key-checkbox')).not.toBeChecked();
-    await expect(page.getByTestId('first-run-delivery-rules')).toBeVisible();
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
     // Upload cover image & verify alpha-flattening disclosure
@@ -164,7 +163,7 @@ test.describe('GATE-F & V3 DEEPWATER: Export Integrity, MozJPEG Q80 Survival, Au
 
     await page.getByTestId('top-tab-decode').click();
     await page.locator('#decode-file-input').setInputFiles(savedPath!);
-    await page.getByTestId('decode-advanced-details').locator('summary').click();
+    await page.getByTestId('decode-advanced-toggle').click();
     await page.getByTestId('decode-mode-select').selectOption('mask');
     await page.getByTestId('decode-run-btn').click();
 

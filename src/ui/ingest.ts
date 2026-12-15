@@ -2,6 +2,7 @@ import { MAX_DECODE_PIXELS, MAX_FILE_BYTES, MAX_WORKING_DIM } from '../core/cons
 import { computeWorkingDimensions, flattenOpaqueRgba } from '../core/imageops/normalize.ts';
 import { StegoError, type PixelBuffer } from '../core/types.ts';
 import { STRINGS } from '../strings.ts';
+import { createUploadIcon } from './icons.ts';
 
 const ALLOWED_MIME_PREFIXES = new Set([
   'image/png',
@@ -216,6 +217,7 @@ export interface DropzoneHandle {
   pulse(): void;
   showLoaded(info: IngestedImage | null): void;
   showError(message: string | null): void;
+  setBadge(text: string | null): void;
 }
 
 export function createDropzone(config: {
@@ -223,83 +225,134 @@ export function createDropzone(config: {
   title: string;
   hint: string;
   ariaLabel: string;
+  compact?: boolean;
+  showAlphaNote?: boolean;
   onFile: (file: File) => void;
 }): DropzoneHandle {
   const wrapper = document.createElement('div');
-  wrapper.className = 'dropzone-wrap';
+  wrapper.style.display = 'flex';
+  wrapper.style.flexDirection = 'column';
+  wrapper.style.flex = config.compact ? 'none' : '1 1 auto';
+  wrapper.style.gap = '10px';
+  wrapper.style.minWidth = '0';
 
-  const zone = document.createElement('div');
-  zone.className = 'dropzone';
-  zone.setAttribute('role', 'button');
-  zone.setAttribute('tabindex', '0');
+  const zone = document.createElement('button');
+  zone.type = 'button';
+  zone.className = config.compact
+    ? 'drop drop--sm'
+    : 'drop brackets brackets--inside brackets--quiet';
   zone.dataset.testid = `${config.id}-dropzone`;
 
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width', '22');
-  svg.setAttribute('height', '22');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.8');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('dropzone-icon');
-  const path1 = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path1.setAttribute('d', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4');
-  const path2 = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-  path2.setAttribute('points', '17 8 12 3 7 8');
-  const path3 = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-  path3.setAttribute('x1', '12');
-  path3.setAttribute('y1', '3');
-  path3.setAttribute('x2', '12');
-  path3.setAttribute('y2', '15');
-  svg.append(path1, path2, path3);
+  if (config.compact) {
+    const titleEl = document.createElement('span');
+    titleEl.className = 'drop__title';
+    titleEl.append(
+      document.createTextNode(`${config.title}, or `),
+      (() => {
+        const b = document.createElement('span');
+        b.className = 'drop__browse';
+        b.textContent = 'browse';
+        return b;
+      })()
+    );
+    const hintEl = document.createElement('span');
+    hintEl.className = 'drop__hint';
+    hintEl.textContent = config.hint;
+    zone.append(titleEl, hintEl);
+  } else {
+    const icon = createUploadIcon();
+    const titleEl = document.createElement('span');
+    titleEl.className = 'drop__title';
+    titleEl.textContent = config.title;
 
-  const titleEl = document.createElement('div');
-  titleEl.className = 'dropzone-title';
-  titleEl.textContent = config.title;
+    const sub = document.createElement('span');
+    sub.className = 't-body';
+    const browse = document.createElement('span');
+    browse.className = 'drop__browse';
+    browse.textContent = 'browse your files';
+    sub.append(document.createTextNode('or '), browse);
 
-  const hintEl = document.createElement('div');
-  hintEl.className = 'dropzone-hint';
-  hintEl.textContent = config.hint;
+    const hintEl = document.createElement('span');
+    hintEl.className = 'drop__hint';
+    hintEl.textContent = config.hint;
+
+    zone.append(icon, titleEl, sub, hintEl);
+  }
 
   const input = document.createElement('input');
   input.type = 'file';
   input.id = `${config.id}-file-input`;
-  input.className = 'dropzone-input';
+  input.className = 'sr-only';
   input.tabIndex = -1;
   input.accept = 'image/png,image/jpeg,image/webp,image/avif';
   input.setAttribute('aria-label', config.ariaLabel);
 
-  zone.append(svg, titleEl, hintEl);
+  // Loaded preview card (replaces dropzone cleanly while image is loaded)
+  const loadedPanel = document.createElement('div');
+  loadedPanel.className = config.compact ? 'panel hidden' : 'panel panel--grow hidden';
 
-  const loadedBar = document.createElement('div');
-  loadedBar.className = 'loaded-file-bar hidden';
-  loadedBar.dataset.testid = `${config.id}-loaded-info`;
+  const stage = document.createElement('div');
+  stage.className = 'stage';
+  if (config.compact) {
+    stage.style.minHeight = '140px';
+    stage.style.padding = '16px';
+  }
+  const shot = document.createElement('div');
+  shot.className = config.compact ? 'shot shot--sm brackets' : 'shot brackets';
+  const previewImg = document.createElement('img');
+  previewImg.alt = config.ariaLabel;
+  shot.appendChild(previewImg);
+  stage.appendChild(shot);
+
+  const filebar = document.createElement('div');
+  filebar.className = 'filebar';
+  filebar.dataset.testid = `${config.id}-loaded-info`;
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'filebar__name';
+  const dimsEl = document.createElement('span');
+  dimsEl.className = 'filebar__meta';
+
+  const barEnd = document.createElement('div');
+  barEnd.className = 'filebar__end';
+
+  const badgeEl = document.createElement('span');
+  badgeEl.className = 'badge hidden';
+
+  const replaceBtn = document.createElement('button');
+  replaceBtn.type = 'button';
+  replaceBtn.className = 'btn-ghost';
+  replaceBtn.textContent = 'Replace';
+  replaceBtn.addEventListener('click', () => input.click());
+
+  barEnd.append(badgeEl, replaceBtn);
+  filebar.append(nameEl, dimsEl, barEnd);
+
+  const alphaNote = document.createElement('p');
+  alphaNote.className = 'fineprint';
+  alphaNote.dataset.testid = `${config.id}-alpha-note`;
+  alphaNote.textContent =
+    'Transparency is flattened to opaque sRGB when the image loads. Alpha channel flattened; it never carries payload.';
+
+  if (config.showAlphaNote !== false) {
+    loadedPanel.append(stage, filebar, alphaNote);
+  } else {
+    loadedPanel.append(stage, filebar);
+  }
 
   const errorBox = document.createElement('div');
-  errorBox.className = 'inline-error hidden';
+  errorBox.className = 'inline-alert hidden';
   errorBox.setAttribute('role', 'alert');
   errorBox.dataset.testid = `${config.id}-error`;
 
-  wrapper.append(zone, input, loadedBar, errorBox);
+  wrapper.append(zone, loadedPanel, input, errorBox);
 
   const triggerFile = (file: File | undefined): void => {
     if (!file) return;
     config.onFile(file);
   };
 
-  zone.addEventListener('click', (e) => {
-    if (e.target !== input) {
-      input.click();
-    }
-  });
-
-  zone.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      input.click();
-    }
-  });
+  zone.addEventListener('click', () => input.click());
 
   input.addEventListener('change', () => {
     const file = input.files?.[0];
@@ -307,31 +360,33 @@ export function createDropzone(config: {
     triggerFile(file);
   });
 
-  zone.addEventListener('dragenter', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    zone.classList.add('is-dragover');
-  });
+  const bindDrag = (target: HTMLElement) => {
+    target.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.add('is-dragover');
+    });
+    target.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.add('is-dragover');
+    });
+    target.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.remove('is-dragover');
+    });
+    target.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      zone.classList.remove('is-dragover');
+      const file = e.dataTransfer?.files?.[0];
+      triggerFile(file);
+    });
+  };
 
-  zone.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    zone.classList.add('is-dragover');
-  });
-
-  zone.addEventListener('dragleave', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    zone.classList.remove('is-dragover');
-  });
-
-  zone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    zone.classList.remove('is-dragover');
-    const file = e.dataTransfer?.files?.[0];
-    triggerFile(file);
-  });
+  bindDrag(zone);
+  bindDrag(loadedPanel);
 
   let activePreviewUrl: string | null = null;
 
@@ -339,59 +394,37 @@ export function createDropzone(config: {
     element: wrapper,
     input,
     pulse(): void {
-      zone.classList.remove('pulse-attention');
+      zone.classList.remove('is-pulse');
       void zone.offsetWidth;
-      zone.classList.add('pulse-attention');
+      zone.classList.add('is-pulse');
+      setTimeout(() => zone.classList.remove('is-pulse'), 600);
     },
     showLoaded(info: IngestedImage | null): void {
       if (activePreviewUrl && activePreviewUrl !== info?.previewUrl) {
         URL.revokeObjectURL(activePreviewUrl);
       }
-      loadedBar.textContent = '';
       if (!info) {
         activePreviewUrl = null;
-        loadedBar.classList.add('hidden');
+        loadedPanel.classList.add('hidden');
+        zone.classList.remove('hidden');
         return;
       }
       activePreviewUrl = info.previewUrl;
-      loadedBar.classList.remove('hidden');
-
-      const thumb = document.createElement('img');
-      thumb.className = 'loaded-thumb';
-      thumb.src = info.previewUrl;
-      thumb.alt = `Preview of ${info.fileName}`;
-
-      const meta = document.createElement('div');
-      meta.className = 'loaded-meta';
-
-      const nameEl = document.createElement('div');
-      nameEl.className = 'loaded-name';
+      previewImg.src = info.previewUrl;
+      previewImg.alt = `Loaded image: ${info.fileName}`;
       nameEl.textContent = info.fileName;
 
-      const dimsEl = document.createElement('div');
-      dimsEl.className = 'loaded-dims';
-      const origText = `Original: ${info.originalWidth}×${info.originalHeight}`;
-      const workText = `Working: ${info.buffer.width}×${info.buffer.height}`;
       const sizeKb = (info.fileSize / 1024).toFixed(1);
       dimsEl.textContent = info.wasDownsampled
-        ? `${origText} → ${workText} (downsampled) | ${sizeKb} KB`
-        : `${origText} | ${workText} | ${sizeKb} KB`;
+        ? `${info.originalWidth} × ${info.originalHeight} → ${info.buffer.width} × ${info.buffer.height} · ${sizeKb} KB`
+        : `${info.buffer.width} × ${info.buffer.height} · ${sizeKb} KB`;
 
-      const alphaNote = document.createElement('div');
-      alphaNote.className = 'loaded-dims';
-      alphaNote.dataset.testid = `${config.id}-alpha-note`;
       alphaNote.textContent = info.wasDownsampled
-        ? `Working copy capped at <= 1400 px. ${STRINGS.ingest.alphaFlattenedNote}`
-        : STRINGS.ingest.alphaFlattenedNote;
+        ? 'Resized locally to ≤ 1400 px. Alpha channel flattened to opaque sRGB; transparency never carries payload.'
+        : 'Alpha channel flattened to opaque sRGB on ingest. Transparency never carries payload.';
 
-      const replaceBtn = document.createElement('button');
-      replaceBtn.type = 'button';
-      replaceBtn.className = 'secondary-btn';
-      replaceBtn.textContent = 'REPLACE';
-      replaceBtn.addEventListener('click', () => input.click());
-
-      meta.append(nameEl, dimsEl, alphaNote);
-      loadedBar.append(thumb, meta, replaceBtn);
+      zone.classList.add('hidden');
+      loadedPanel.classList.remove('hidden');
     },
     showError(message: string | null): void {
       if (!message) {
@@ -400,6 +433,15 @@ export function createDropzone(config: {
       } else {
         errorBox.textContent = message;
         errorBox.classList.remove('hidden');
+      }
+    },
+    setBadge(text: string | null): void {
+      if (!text) {
+        badgeEl.textContent = '';
+        badgeEl.classList.add('hidden');
+      } else {
+        badgeEl.textContent = text;
+        badgeEl.classList.remove('hidden');
       }
     }
   };

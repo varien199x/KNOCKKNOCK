@@ -1,7 +1,6 @@
 import { extractBitPlane, type RgbChannel } from '../../core/forensics/bitplane.ts';
 import { runPlane0ChiSquareTest } from '../../core/forensics/chisquare.ts';
 import type { PixelBuffer } from '../../core/types.ts';
-import { STRINGS } from '../../strings.ts';
 
 export interface BitPlaneViewHandle {
   controlsElement: HTMLElement;
@@ -16,7 +15,7 @@ export function createBitPlaneView(
   onRenderRequested: () => void
 ): BitPlaneViewHandle {
   const bar = document.createElement('div');
-  bar.className = 'lab-subcontrols hidden';
+  bar.className = 'toolbar hidden';
   bar.dataset.testid = 'bitplane-controls';
 
   let channel: RgbChannel = 0;
@@ -25,24 +24,23 @@ export function createBitPlaneView(
   let scratch: Uint8ClampedArray | null = null;
 
   const chGroupWrap = document.createElement('div');
-  chGroupWrap.style.display = 'flex';
-  chGroupWrap.style.alignItems = 'center';
-  chGroupWrap.style.gap = '0.5rem';
+  chGroupWrap.className = 'toolbar__group';
 
   const chLabel = document.createElement('span');
-  chLabel.className = 'field-label';
-  chLabel.textContent = STRINGS.output.bitplaneChannelLabel;
+  chLabel.className = 'toolbar__label';
+  chLabel.id = 'bp-ch-label';
+  chLabel.textContent = 'Channel';
 
   const chGroup = document.createElement('div');
-  chGroup.className = 'pill-group';
+  chGroup.className = 'seg seg--sm seg--pills';
   chGroup.setAttribute('role', 'group');
-  chGroup.setAttribute('aria-label', 'Color channel selector');
+  chGroup.setAttribute('aria-labelledby', 'bp-ch-label');
 
   const chButtons: HTMLButtonElement[] = [];
   CHANNEL_NAMES.forEach((name, idx) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'pill-btn';
+    btn.className = 'seg__item';
     btn.textContent = name;
     btn.dataset.testid = `bp-channel-${name}`;
     btn.setAttribute('aria-pressed', idx === channel ? 'true' : 'false');
@@ -57,24 +55,23 @@ export function createBitPlaneView(
   chGroupWrap.append(chLabel, chGroup);
 
   const bitGroupWrap = document.createElement('div');
-  bitGroupWrap.style.display = 'flex';
-  bitGroupWrap.style.alignItems = 'center';
-  bitGroupWrap.style.gap = '0.5rem';
+  bitGroupWrap.className = 'toolbar__group';
 
   const bitLabel = document.createElement('span');
-  bitLabel.className = 'field-label';
-  bitLabel.textContent = STRINGS.output.bitplaneBitLabel;
+  bitLabel.className = 'toolbar__label';
+  bitLabel.id = 'bp-bit-label';
+  bitLabel.textContent = 'Bit';
 
   const bitGroup = document.createElement('div');
-  bitGroup.className = 'pill-group';
+  bitGroup.className = 'seg seg--sm seg--pills';
   bitGroup.setAttribute('role', 'group');
-  bitGroup.setAttribute('aria-label', 'Bit plane selector');
+  bitGroup.setAttribute('aria-labelledby', 'bp-bit-label');
 
   const bitButtons: HTMLButtonElement[] = [];
   for (let b = 0; b <= 3; b++) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'pill-btn';
+    btn.className = 'seg__item';
     btn.textContent = String(b);
     btn.dataset.testid = `bp-bit-${b}`;
     btn.setAttribute('aria-pressed', b === bit ? 'true' : 'false');
@@ -89,9 +86,10 @@ export function createBitPlaneView(
   bitGroupWrap.append(bitLabel, bitGroup);
 
   const chiBadge = document.createElement('div');
-  chiBadge.className = 'legend-line';
-  chiBadge.dataset.testid = 'bitplane-chisquare';
-  chiBadge.textContent = '';
+  chiBadge.className = 'legend';
+  const chiSpan = document.createElement('span');
+  chiSpan.dataset.testid = 'bitplane-chisquare';
+  chiBadge.appendChild(chiSpan);
 
   bar.append(chGroupWrap, bitGroupWrap, chiBadge);
 
@@ -100,14 +98,13 @@ export function createBitPlaneView(
     setSource(stego: PixelBuffer): void {
       source = stego;
       scratch = null;
-      // Default to R channel, Plane 0 on fresh embed (§6.2)
       channel = 0;
       bit = 0;
       chButtons.forEach((el, i) => el.setAttribute('aria-pressed', i === 0 ? 'true' : 'false'));
       bitButtons.forEach((el, i) => el.setAttribute('aria-pressed', i === 0 ? 'true' : 'false'));
 
       const scan = runPlane0ChiSquareTest(stego);
-      chiBadge.textContent = `PLANE-0 CHI²: ${scan.classification.toUpperCase()} (p=${scan.pValue.toFixed(3)})`;
+      chiSpan.textContent = `Plane 0 χ²: ${scan.classification} · p = ${scan.pValue.toFixed(3)}`;
     },
     render(canvas: HTMLCanvasElement): void {
       if (!source) return;
@@ -135,7 +132,7 @@ export function createBitPlaneView(
     clear(): void {
       source = null;
       scratch = null;
-      chiBadge.textContent = '';
+      chiSpan.textContent = '';
     }
   };
 }
