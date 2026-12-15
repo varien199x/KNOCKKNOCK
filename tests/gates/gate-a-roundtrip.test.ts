@@ -152,6 +152,45 @@ describe(`GATE-A: Property-Based Round-Trip Truth (seed=${BASE_SEED})`, () => {
     }
   });
 
+  it('preserves UTF-8 BOM (U+FEFF) verbatim across VG v1 and VG v2 for all 5 text modes', async () => {
+    const cover = makeNaturalCover(48, 48, 2026);
+    const bomPayloads = [
+      '\uFEFF',
+      '\uFEFFabc',
+      'abc\uFEFF',
+      '\uFEFF\uFEFF',
+      '\uFEFF日本語 + Кириллица + العربية + हिन्दी + 🔐\uFEFF'
+    ];
+    const strongKey = 'amber-falcon-quartz-velvet-84';
+
+    for (const payload of bomPayloads) {
+      for (const mode of TEXT_MODES) {
+        const v1 = embedStego(cover, { mode, key: 'bom-v1-key', message: payload, slider: 4 });
+        const v1Dec = decodeStego(v1.output, mode, 'bom-v1-key');
+        expect(v1Dec.kind).toBe('text');
+        if (v1Dec.kind === 'text') {
+          expect(v1Dec.text).toBe(payload);
+        }
+
+        const v2 = await embedStegoAsync(cover, {
+          mode,
+          key: strongKey,
+          message: payload,
+          slider: 4,
+          kdfIterations: 10_000
+        });
+        const v2Dec = await decodeStegoAsync(v2.output, mode, strongKey, {
+          kdfIterations: 10_000
+        });
+        expect(v2Dec.kind).toBe('text');
+        if (v2Dec.kind === 'text') {
+          expect(v2Dec.authenticated).toBe(true);
+          expect(v2Dec.text).toBe(payload);
+        }
+      }
+    }
+  });
+
   it('exact capacity-edge payloads (100% of available bits) round-trip cleanly across all 5 text modes', () => {
     const cover = makeNaturalCover(32, 24, 999);
     const capBytes = computeTextCapacityBytes(32, 24, 'v1');

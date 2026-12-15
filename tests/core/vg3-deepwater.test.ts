@@ -22,6 +22,7 @@ import { decodeAutoAsync, decodeStegoAsync } from '../../src/core/decode/index.t
 import { embedStego, embedStegoAsync } from '../../src/core/embed/index.ts';
 import { StegoError } from '../../src/core/types.ts';
 import { makeNaturalCover } from '../helpers/synthetic.ts';
+import { transcodeJpegIndependent } from '../helpers/transport.ts';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const STRONG_KEY = 'amber-falcon-quartz-velvet-84';
@@ -270,6 +271,32 @@ describe('Track B & C: VG v3 Cryptography, DCT/QIM, Reed-Solomon & Unified Decod
         unlinkSync(jpgPath);
       } catch {
         // ignore cleanup
+      }
+    }
+  });
+
+  it('VG v3 M7 Deepwater preserves leading/embedded/trailing UTF-8 BOM (U+FEFF) across MozJPEG Q80', async () => {
+    const cover = makeNaturalCover(256, 256, 314);
+    const bomCases = [
+      '\uFEFF',
+      '\uFEFFabc',
+      'abc\uFEFF',
+      '\uFEFF日本語 + Кириллица + العربية + 🔐\uFEFF'
+    ];
+
+    for (const payload of bomCases) {
+      const embedded = await embedDeepwater(cover, {
+        mode: 'deepwater',
+        key: STRONG_KEY,
+        message: payload,
+        robustProfile: 'ROBUST_Q80'
+      });
+      const jpg80 = await transcodeJpegIndependent(embedded.output, 80, 'mozjpeg');
+      const dec = await decodeAutoAsync(jpg80, STRONG_KEY);
+      expect(dec.kind).toBe('text');
+      if (dec.kind === 'text') {
+        expect(dec.protocolVersion).toBe('v3');
+        expect(dec.text).toBe(payload);
       }
     }
   });

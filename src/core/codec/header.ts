@@ -11,7 +11,10 @@ import { xorMask } from './mask.ts';
 import { STRINGS } from '../../strings.ts';
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder('utf-8', { fatal: true });
+const textDecoder = new TextDecoder('utf-8', {
+  fatal: true,
+  ignoreBOM: true
+});
 
 export function encodeUtf8(message: string): Uint8Array {
   return textEncoder.encode(message);
