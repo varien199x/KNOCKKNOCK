@@ -107,18 +107,13 @@ jobs:
           CI_ALL_BROWSERS: '1'
         run: npx playwright test --project=${{ matrix.browser }}
 
-  deploy-pages:
-    name: Deploy Static SPA to GitHub Pages (CI-Gated)
+  build-pages:
+    name: Package Static SPA Artifact for GitHub Pages (CI-Gated)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [verify-light, golden-cross-os, e2e-browser]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -138,6 +133,18 @@ jobs:
         with:
           path: dist
 
+  deploy-pages:
+    name: Deploy Static SPA to GitHub Pages (CI-Gated)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-pages
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

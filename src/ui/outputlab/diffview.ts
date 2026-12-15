@@ -10,7 +10,6 @@ import {
   type CachedBaseDiff
 } from '../../core/forensics/diff.ts';
 import type { PixelBuffer } from '../../core/types.ts';
-import { STRINGS } from '../../strings.ts';
 
 export interface DiffViewHandle {
   controlsElement: HTMLElement;
@@ -23,40 +22,55 @@ export function createDiffView(
   onRenderRequested: () => void
 ): DiffViewHandle {
   const bar = document.createElement('div');
-  bar.className = 'lab-subcontrols hidden';
+  bar.className = 'toolbar hidden';
   bar.dataset.testid = 'diff-controls';
 
   const sliderWrap = document.createElement('div');
-  sliderWrap.style.display = 'flex';
-  sliderWrap.style.alignItems = 'center';
-  sliderWrap.style.gap = '0.75rem';
-  sliderWrap.style.flex = '1';
-  sliderWrap.style.minWidth = '200px';
+  sliderWrap.className = 'toolbar__group';
+  sliderWrap.style.flex = '1 1 220px';
+  sliderWrap.style.maxWidth = '320px';
 
   const label = document.createElement('label');
   label.htmlFor = 'diff-gain-slider';
-  label.className = 'field-label';
-  label.textContent = STRINGS.output.diffGainLabel;
+  label.className = 'toolbar__label';
+  label.textContent = 'Gain';
 
   const slider = document.createElement('input');
   slider.type = 'range';
+  slider.className = 'range';
   slider.id = 'diff-gain-slider';
   slider.min = String(DIFF_GAIN_MIN);
   slider.max = String(DIFF_GAIN_MAX);
   slider.step = '2';
   slider.value = String(DEFAULT_DIFF_GAIN);
-  slider.style.maxWidth = '200px';
 
   const gainVal = document.createElement('span');
-  gainVal.className = 'slider-value';
+  gainVal.className = 't-call';
+  gainVal.style.minWidth = '34px';
   gainVal.dataset.testid = 'diff-gain-value';
   gainVal.textContent = `×${DEFAULT_DIFF_GAIN}`;
 
   sliderWrap.append(label, slider, gainVal);
 
   const legend = document.createElement('div');
-  legend.className = 'legend-line';
-  legend.textContent = STRINGS.output.diffLegend;
+  legend.className = 'legend';
+
+  const makeLegendItem = (color: string | null, text: string): HTMLSpanElement => {
+    const s = document.createElement('span');
+    if (color) {
+      const b = document.createElement('b');
+      b.style.background = color;
+      s.appendChild(b);
+    }
+    s.appendChild(document.createTextNode(text));
+    return s;
+  };
+
+  legend.append(
+    makeLegendItem('#ff4d5a', 'Darkened'),
+    makeLegendItem('#22d3a6', 'Brightened'),
+    makeLegendItem(null, 'Base luminance suppressed')
+  );
 
   bar.append(sliderWrap, legend);
 
@@ -103,7 +117,7 @@ export function createDiffView(
       );
       canvas.setAttribute(
         'aria-label',
-        `Forensic amplified diff view at ${gain}x gain (red darkened, green brightened)`
+        `Amplified diff view at ${gain}x gain (red darkened, green brightened)`
       );
     },
     clear(): void {

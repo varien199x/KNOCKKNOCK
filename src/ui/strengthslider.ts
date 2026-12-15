@@ -11,23 +11,25 @@ export function createStrengthSlider(
   onChange: (value: number) => void
 ): StrengthSliderHandle {
   const box = document.createElement('div');
-  box.className = 'slider-box hidden';
+  box.className = 'field hidden';
   box.dataset.testid = 'mode-slider-box';
 
   const header = document.createElement('div');
-  header.className = 'slider-header';
+  header.className = 'field__top';
 
   const label = document.createElement('label');
+  label.className = 'field__label';
   label.htmlFor = 'mode-strength-slider';
 
   const valueEl = document.createElement('span');
-  valueEl.className = 'slider-value';
+  valueEl.className = 'field__meta';
   valueEl.dataset.testid = 'mode-slider-value';
 
   header.append(label, valueEl);
 
   const input = document.createElement('input');
   input.type = 'range';
+  input.className = 'range';
   input.id = 'mode-strength-slider';
   input.min = String(SLIDER_MIN);
   input.max = String(SLIDER_MAX);
