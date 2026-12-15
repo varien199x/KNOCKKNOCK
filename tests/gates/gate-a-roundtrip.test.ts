@@ -93,9 +93,10 @@ describe(`GATE-A: Property-Based Round-Trip Truth (seed=${BASE_SEED})`, () => {
           fc.integer({ min: 20, max: 40 }),
           fc.integer({ min: 20, max: 40 }),
           fc.integer({ min: 1, max: 14 }),
-          fc.oneof(fc.constant(''), fc.string({ minLength: 1, maxLength: 48 })),
+          fc.string({ minLength: 16, maxLength: 48 }),
           fc.oneof(fc.constantFrom(...SIX_SCRIPT_SAMPLES), fc.string({ minLength: 1, maxLength: 60 })),
-          async (seed, w, h, slider, key, rawMsg) => {
+          async (seed, w, h, slider, rawKey, rawMsg) => {
+            const key = `strong-vg2-${rawKey}-98`;
             const cover = makeNaturalCover(w, h, seed);
             const capBytes = computeTextCapacityBytes(w, h, 'v2');
             let msg = rawMsg;
@@ -107,7 +108,8 @@ describe(`GATE-A: Property-Based Round-Trip Truth (seed=${BASE_SEED})`, () => {
               key,
               message: msg,
               slider,
-              kdfIterations: 1000
+              kdfIterations: 1000,
+              allowWeakPassphrase: true
             });
             const decoded = await decodeStegoAsync(embedded.output, mode, key, {
               kdfIterations: 1000

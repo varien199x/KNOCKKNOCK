@@ -1,5 +1,5 @@
 import { WORKER_TIMEOUT_MS } from '../core/constants.ts';
-import { decodeStegoAsync } from '../core/decode/index.ts';
+import { decodeAutoAsync, decodeStegoAsync } from '../core/decode/index.ts';
 import { embedStegoAsync } from '../core/embed/index.ts';
 import {
   StegoError,
@@ -66,11 +66,6 @@ export interface WatchdogWorkerLike {
   terminate(): void;
 }
 
-/**
- * Reusable worker RPC with a 30-second watchdog (E3).
- * If the worker hangs past timeoutMs, it is terminated cleanly and falls back or rejects
- * with StegoError('WORKER_TIMEOUT'), guaranteeing the UI never locks indefinitely.
- */
 export function runWithWorkerWatchdog<T>(params: {
   worker: WatchdogWorkerLike;
   send: () => void;
@@ -131,10 +126,6 @@ export function runWithWorkerWatchdog<T>(params: {
   });
 }
 
-/**
- * Runs embed in a Web Worker using transferable ArrayBuffers + 30 s watchdog (E3),
- * with automatic graceful main-thread fallback if Workers are unavailable or stall.
- */
 export async function runEmbedAsync(
   cover: PixelBuffer,
   options: EmbedOptions,
@@ -174,6 +165,7 @@ export async function runEmbedAsync(
         key: options.key,
         message: options.message,
         slider: options.slider,
+        robustProfile: options.robustProfile,
         protocolVersion: options.protocolVersion,
         guestWidth: options.guest?.width,
         guestHeight: options.guest?.height,
@@ -205,13 +197,9 @@ export async function runEmbedAsync(
   });
 }
 
-/**
- * Runs decode in a Web Worker using transferable ArrayBuffers + 30 s watchdog (E3),
- * with automatic main-thread fallback.
- */
 export async function runDecodeAsync(
   stego: PixelBuffer,
-  mode: AttackMode,
+  mode: AttackMode | 'auto',
   key: string,
   options: DecodeOptions = {},
   timeoutMs: number = WORKER_TIMEOUT_MS
@@ -219,7 +207,9 @@ export async function runDecodeAsync(
   const worker = getDecodeWorker();
   if (!worker) {
     await nextFrameYield();
-    return decodeStegoAsync(stego, mode, key, options);
+    return mode === 'auto'
+      ? decodeAutoAsync(stego, key, options)
+      : decodeStegoAsync(stego, mode, key, options);
   }
 
   const id = nextReqId++;
@@ -232,7 +222,10 @@ export async function runDecodeAsync(
       workersDisabled = true;
       decodeWorker = null;
     },
-    fallback: () => decodeStegoAsync(stego, mode, key, options),
+    fallback: () =>
+      mode === 'auto'
+        ? decodeAutoAsync(stego, key, options)
+        : decodeStegoAsync(stego, mode, key, options),
     send: () => {
       const payload: DecodeWorkerRequest = {
         id,
@@ -277,6 +270,8 @@ export async function runDecodeAsync(
           kind: 'text',
           mode: data.mode,
           protocolVersion: data.protocolVersion,
+          robustProfile: data.robustProfile,
+          correctedSymbols: data.correctedSymbols,
           authenticated: data.authenticated,
           text: data.text,
           byteLength: data.byteLength,

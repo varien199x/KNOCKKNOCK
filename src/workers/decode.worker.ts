@@ -1,8 +1,9 @@
-import { decodeStegoAsync } from '../core/decode/index.ts';
+import { decodeAutoAsync, decodeStegoAsync } from '../core/decode/index.ts';
 import {
   StegoError,
   type AttackMode,
   type ProtocolVersion,
+  type RobustProfile,
   type StegoErrorCode,
   type StegoErrorDetails
 } from '../core/types.ts';
@@ -12,7 +13,8 @@ export interface DecodeWorkerRequest {
   width: number;
   height: number;
   stegoBuffer: ArrayBuffer;
-  mode: AttackMode;
+  /** 'auto' triggers unified VG v3 -> v2 -> v1 auto-detection (V3-DEEPWATER §5.1) */
+  mode: AttackMode | 'auto';
   key: string;
   protocolVersion?: ProtocolVersion | 'auto';
 }
@@ -23,6 +25,8 @@ export interface DecodeWorkerTextSuccess {
   kind: 'text';
   mode: AttackMode;
   protocolVersion: ProtocolVersion;
+  robustProfile?: RobustProfile;
+  correctedSymbols?: number;
   authenticated: boolean;
   text: string;
   byteLength: number;
@@ -63,9 +67,12 @@ self.onmessage = async (event: MessageEvent<DecodeWorkerRequest>): Promise<void>
       height: req.height,
       data: new Uint8ClampedArray(req.stegoBuffer)
     };
-    const result = await decodeStegoAsync(stego, req.mode, req.key, {
-      protocolVersion: req.protocolVersion
-    });
+    const result =
+      req.mode === 'auto'
+        ? await decodeAutoAsync(stego, req.key, { protocolVersion: req.protocolVersion })
+        : await decodeStegoAsync(stego, req.mode, req.key, {
+            protocolVersion: req.protocolVersion
+          });
 
     if (result.kind === 'image') {
       const imgBuf = result.image.data.buffer as ArrayBuffer;
@@ -91,6 +98,8 @@ self.onmessage = async (event: MessageEvent<DecodeWorkerRequest>): Promise<void>
       kind: 'text',
       mode: result.mode,
       protocolVersion: result.protocolVersion,
+      robustProfile: result.robustProfile,
+      correctedSymbols: result.correctedSymbols,
       authenticated: result.authenticated,
       text: result.text,
       byteLength: result.byteLength,

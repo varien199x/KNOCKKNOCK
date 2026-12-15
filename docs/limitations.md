@@ -1,6 +1,6 @@
 # KNOWN LIMITATIONS & FAILURE MODE REGISTER — SPECTRE//STEGO
 
-**Document:** `docs/limitations.md` | **Applies to:** VG v1 (legacy) & VG v2 (default, v2.0+)  
+**Document:** `docs/limitations.md` | **Applies to:** VG v3 / M7 Deepwater (default, v3.0+), VG v2 (Capacity), VG v1 (Legacy)  
 **Audience:** Contributors, auditors, and build agents — normative context for all PRs touching `src/core/` or `docs/protocol.md`.  
 **Status:** Derived from (a) adversarial audit of `9a967cc` (v1.0.0), (b) observed real-world payload-loss incident in transport, (c) PRD §13 risks promoted to confirmed limitations.
 
@@ -10,10 +10,10 @@
 
 ## Live Remediation Status Summary
 
-| ID | Summary | Severity | Status (v2.1.0) | Evidence / Resolution |
+| ID | Summary | Severity | Status (v3.0.0) | Evidence / Resolution |
 | --- | --- | --- | --- | --- |
-| **FM-01** | Transport transcoding & post-embed editing destroy LSB payloads | P0 | **MITIGATED (UX/Docs)** · M7 DCT **DEFERRED [PHASE 2]** | Delivery Rules card + Last-Pixel Rule in Inject/Output Lab/Field Manual/README (`AC-FM01.1`); interactive Decode Recovery Help diagnostic tree (`AC-FM01.2`); M7 Deepwater DCT deferred until Q80 100% GATE-A survival (`AC-FM01.3`). |
-| **FM-02** | VG v1 32-bit FNV-1a keyspace + plaintext magic oracle | P0 | **CLOSED in VG v2** *(Argon2id memory-hardness noted)* | VG v2 default uses 128-bit CSPRNG salt + `PBKDF2-HMAC-SHA256` (600,000 iters) + `HKDF-SHA-256` + 256-bit RFC 8439 ChaCha20 + encrypted inner header (`AES-256-GCM`). Zero plaintext magic oracle. *Note:* PBKDF2-SHA256 is compute-hard, not memory-hard against custom GPU rigs; WASM Argon2id (`m >= 64 MiB`) tracked for v2.2. |
+| **FM-01** | Transport transcoding & post-embed editing destroy spatial LSB payloads | P0 | **MITIGATED (M7 Deepwater + UX/Docs)** | **v3.0.0 default `M7 Deepwater`** embeds in luma 8×8 DCT mid-frequency AC STDM pairs with GF(256) Reed–Solomon + interleaving + closed-loop self-check; verified 100% through independent native MozJPEG Q95/Q90/Q85/Q80 4:2:0, libjpeg-turbo Q80, and 2× Q85 across all 10 content classes (`gate-v3-transport.test.ts`). Spatial Capacity modes (`M1–M5`) still require pixel-identical PNG (Last-Pixel Rule). Arbitrary crop, resize, heavy Q<80 recompression, and post-embed grain remain out of scope for v3.0. |
+| **FM-02** | VG v1 32-bit FNV-1a keyspace + plaintext magic oracle | P0 | **CLOSED in VG v3 (Argon2id 64 MiB)** & VG v2 | **VG v3** uses locally bundled WASM **Argon2id** (`64 MiB`, `t=3`, `p=1`, `32 B`) + `HKDF-SHA-256` + mandatory strong passphrase enforcement (`>= 12 chars`, `>= 48 bits`) in both UI and core APIs (`WEAK_PASSPHRASE`). VG v2 (`PBKDF2 600k`) remains for spatial Capacity mode with the same mandatory passphrase guard. |
 | **FM-03** | VG v1 nonce-less fixed keystream = many-time pad | P0 | **CLOSED in VG v2** | Per-message 128-bit CSPRNG salt derives unique ChaCha20 order keys and AES-256-GCM keys/nonces on every embed. Verified in `tests/core/vg2-crypto.test.ts`. |
 | **FM-04** | VG v1 unmasked header leaks plaintext length `L` | P1 | **CLOSED in VG v2** *(VG v1 disclosed)* | VG v2 encrypts `[0x56, 0x47, 0x02, L]` inside a fixed 22-byte AES-256-GCM ciphertext (`AAD = salt`). VG v1 disclosure added to Field Manual & `SECURITY.md`. |
 | **FM-05** | VG v1 lacks MAC / integrity protection | P1 | **CLOSED in VG v2** | Dual 128-bit `AES-256-GCM` tags (`AAD = salt` on header, `AAD = salt \|\| innerHeader` on payload) strictly separate `PAYLOAD_TAMPERED` from `AUTH_FAILED`. |
@@ -25,7 +25,7 @@
 | **EQ-04** | Misleading decode error taxonomy | P2 | **CLOSED** | `AUTH_FAILED`, `PAYLOAD_TAMPERED`, `WRONG_MODE`, `CORRUPT_LENGTH`, `PAYLOAD_TRUNCATED`, and `INVALID_UTF8` strictly separated and tested in GATE-G. |
 | **EQ-05** | CI bundle size step asserted nothing | P2 | **CLOSED** | Enforced `scripts/check-bundle-size.ts` (`npm run check:bundle`) asserting total gzipped `dist/` `<= 350 KB` in CI. |
 | **EQ-06** | Single-OS CI (no macOS cross-platform determinism check) | P2 | **CLOSED** | Added `[ubuntu-latest, macos-latest]` matrix job in `.github/workflows/ci.yml` running GATE-I golden hashes & VG v2 vectors. |
-| **EQ-07** | Mutation testing missing | P3 | **CLOSED** | Added `scripts/mutation-test.ts` (`npm run test:mutation`, 14/14 = 100% killed vs `>= 65%` threshold) enforced in CI. |
+| **EQ-07** | Mutation testing missing | P3 | **CLOSED** | Expanded `scripts/mutation-test.ts` (`npm run test:mutation`, 22/22 = 100% killed across VG v1/v2/v3 & M7 Deepwater vs `>= 65%` threshold) enforced in CI. |
 | **EQ-08** | Chromium-only Playwright E2E | P3 | **CLOSED (CI matrix)** | Added Chromium + Firefox + WebKit projects in `playwright.config.ts` (`CI_ALL_BROWSERS=1`) and cross-browser CI job. |
 | **EQ-09** | `docs/protocol.md` omitted Fisher-Yates direction & worked example | P2 | **CLOSED** | Forward Fisher-Yates pinned with pseudocode AND verified 4-pixel worked example (`key="test"`) pinned by unit test in `protocol.test.ts`. |
 | **EQ-10** | No live demo link or README visuals | P3 | **CLOSED** | Live GitHub Pages demo (`https://varien199x.github.io/KNOCKKNOCK/`) + Bit-Plane 0, Forensic Diff, Dark UI, and 360px Mobile screenshots in README. |
@@ -62,7 +62,7 @@ Pipeline order (normative):
 
 Apply film grain **before** embedding so the payload rides naturally inside the grain texture. Post-embed grain is an execution, not a disguise.
 
-**Deferred Phase 2 Mitigation (`AC-FM01.3`):** DCT-coefficient embedding mode (`M7 "Deepwater"`) targeting JPEG Q >= 80 survival remains deferred to Phase 2 and will not ship until 100% survival at Q80 is proven across the GATE-A corpus.
+**v3.0.0 Transform-Domain Mitigation (`M7 Deepwater`):** M7 Deepwater (`src/core/deepwater/codec.ts`, `docs/protocol-v3.md`) is now the default profile. It embeds in luma 8×8 DCT mid-frequency AC pairs with GF(256) Reed–Solomon error/erasure correction, interleaving, and mandatory closed-loop JPEG self-check before export, with zero silent fallback to spatial LSB. Tested through independent native MozJPEG Q95/Q90/Q85/Q80 4:2:0, libjpeg-turbo Q80, and 2× Q85. Crop, resize, rotation, and recompression below Q80 remain explicitly outside v3.0 guarantees.
 
 ---
 

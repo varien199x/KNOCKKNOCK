@@ -2,6 +2,25 @@
 
 All notable changes to **SPECTRE//STEGO (KNOCKKNOCK)** are documented in this file.
 
+## [3.0.0] - 2026-12-15 — DEEPWATER
+
+### Transform-Domain Robustness (`M7 Deepwater`, Default)
+- **M7 Deepwater transform-domain codec (`src/core/deepwater/`):** New default embedding profile operating strictly in full-range BT.601 luma (`Y`) 8×8 orthonormal DCT-II mid-frequency AC STDM differential pairs (`[1,8], [2,16], [9,17], [10,3]`) with DC untouched and 4:2:0 chroma immunity.
+- **Error correction & confidence erasures (`reed-solomon.ts`):** Systematic GF(256) Reed–Solomon (`0x11d`, `alpha=2`, `fcr=0`) with Berlekamp–Massey / Chien / Forney error-and-erasure decoding, confidence-capped erasure budgets (`<= 65%` of `nsym`), strict zero-syndrome verification, and cross-chunk column interleaving (`RS(110, 46)` outer meta, `RS(54, 22)` header, `RS(128, 96)` for `ROBUST_Q80`, `RS(128, 104)` for `ROBUST_Q85`).
+- **Closed-loop pre-export JPEG self-check (`selfcheck.ts`):** Pure-TypeScript deterministic ISO/IEC 10918-1 JPEG 4:2:0 loss simulator (zero Node `Buffer` dependencies, works identically in Chromium/Firefox/WebKit/Node Web Workers) verifies every embed across adaptive quantization tiers (`ROBUST_Q80: [16, 24, 40]`, `ROBUST_Q85: [12, 18, 28]`) before enabling export — **zero silent fallback to spatial LSB** (`TRANSPORT_SELF_CHECK_FAILED` / `ROBUST_COVER_UNSUITABLE` / `ROBUST_CAPACITY_EXCEEDED`).
+- **Independent cross-validation:** Verified against native `sharp` MozJPEG (Q95/Q90/Q85/Q80 4:2:0 + 2× Q85) & `libjpeg-turbo` Q80 across all 10 hostile content classes (`tests/gates/gate-v3-transport.test.ts`), 32 B / 512 B / 4 KiB payload cells on 1024×1024, AND an independent Python reference decoder (`scripts/independent_v3_decoder.py`).
+
+### Cryptography & Passphrase Hardening (VG v3)
+- **Memory-hard KDF (`src/core/crypto/v3.ts`):** Locally bundled WASM **Argon2id** (`64 MiB`, `t=3`, `p=1`, `32 B`) via `hash-wasm` -> `HKDF-SHA-256` -> 256-bit ChaCha20 block permutation + dual `AES-256-GCM` binding 46-byte outer metadata, image dimensions (`W || H`), and decrypted inner header as AAD.
+- **Mandatory strong passphrases (`src/core/crypto/passphrase.ts`):** Rejects blank, whitespace-only, common, sequential, `< 12`-char, or `< 48`-bit passphrases in both UI and core APIs (`WEAK_PASSPHRASE`), plus one-click CSPRNG 5-word passphrase generator.
+- **Unified automatic decode (`decodeAutoAsync`):** Users only drop an image and enter a passphrase; decoder automatically negotiates VG v3 -> VG v2 (with salt-deduped KDF caching) -> VG v1 legacy with zero silent downgrade on `AUTH_FAILED`.
+
+### Privacy, Honest Steganalysis, UI & Release Gating
+- **Zero-network CSP & self-hosted assets:** Removed Google Fonts CDN completely; added strict CSP (`connect-src 'none'`, `font-src 'self'`, `script-src 'self' 'wasm-unsafe-eval'`).
+- **Purpose-driven UI:** Simplified Inject flow around **Robust (Deepwater)** default, **Capacity (Spatial VG v2)** advanced section, and **Art (M6 Double Exposure — explicitly UNAUTHENTICATED)**; replaced "RUN ATTACK" with "EMBED ENCRYPTED PAYLOAD"; preserved user inputs on all errors.
+- **Honest multi-plane & transform steganalysis (`src/core/forensics/steganalysis.ts`):** Plane-0/1/2 PoV chi-square, spatial RS asymmetry, and M7 DCT periodicity ROC/AUC suite proving none of our profiles are claimed "undetectable".
+- **Release & CI hardening:** Fixed Linux Chromium 360px overflow, enforced V8 coverage thresholds on `src/core/**`, expanded core mutation testing to 22/22 mutants (`100%`), added V3 §11 production performance gates, SHA-pinned all GitHub Actions, and gated GitHub Pages deployment strictly on full CI matrix success.
+
 ## [2.1.0] - 2026-12-14
 
 ### Operational Resilience & Disclosures (FM-01, §3 Accepted Limitations)

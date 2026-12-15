@@ -13,8 +13,11 @@ import {
 import {
   decryptVg2Header,
   decryptVg2Payload,
-  deriveVg2Keys
+  deriveVg2Keys,
+  type Vg2DerivedKeys
 } from '../crypto/v2.ts';
+import { decodeDeepwater, probeVg3OuterMeta } from '../deepwater/codec.ts';
+import { rgbaToLuma } from '../deepwater/dct.ts';
 import { createEdgeSlotCursor } from '../edges/sobel.ts';
 import { readBytesFromPlane, readHeaderFromPlane } from '../embed/bitplane-io.ts';
 import {
@@ -32,6 +35,16 @@ import { decodeGhost } from './ghost.ts';
 import { decodeGlitch } from './glitch.ts';
 import { decodeMask } from './mask.ts';
 import { decodeStorm } from './storm.ts';
+
+type SpatialTextMode = 'ghost' | 'storm' | 'edge' | 'fringe' | 'glitch';
+
+function saltHex(salt: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < salt.length; i++) {
+    out += salt[i].toString(16).padStart(2, '0');
+  }
+  return out;
+}
 
 function probeOtherV1Modes(
   stego: PixelBuffer,
@@ -84,14 +97,12 @@ function probeOtherV1Modes(
   return null;
 }
 
-/**
- * Attempts VG v2 authenticated decode for a single mode (M1..M5).
- */
 async function decodeVg2SingleMode(
   stego: PixelBuffer,
-  mode: Exclude<AttackMode, 'mask'>,
+  mode: SpatialTextMode,
   key: string,
-  kdfIterations?: number
+  kdfIterations?: number,
+  keyCache?: Map<string, Vg2DerivedKeys>
 ): Promise<{ text: string; byteLength: number }> {
   const { width, height, data } = stego;
   const totalSlots = width * height * 3;
@@ -99,11 +110,20 @@ async function decodeVg2SingleMode(
     mode === 'edge' ? totalSlots : Math.max(0, totalSlots - (VG2_SALT_PIXELS * 3 - 128));
   const plane = mode === 'fringe' ? 2 : 0;
 
+  const getKeys = async (salt: Uint8Array): Promise<Vg2DerivedKeys> => {
+    const k = saltHex(salt);
+    const cached = keyCache?.get(k);
+    if (cached) return cached;
+    const derived = await deriveVg2Keys(key, salt, kdfIterations);
+    keyCache?.set(k, derived);
+    return derived;
+  };
+
   if (mode === 'edge') {
     const cursor = createEdgeSlotCursor(data, width, height);
     const salt = readBytesFromPlane(data, cursor, 0, VG2_SALT_BYTES);
     const encHeader = readBytesFromPlane(data, cursor, 0, VG2_ENC_HEADER_BYTES);
-    const keys = await deriveVg2Keys(key, salt, kdfIterations);
+    const keys = await getKeys(salt);
     const { payloadLength, innerHeader } = await decryptVg2Header(
       salt,
       encHeader,
@@ -121,7 +141,7 @@ async function decodeVg2SingleMode(
 
   const { cursor: saltCursor, saltPixels } = createVg2SaltPlacement(width, height);
   const salt = readBytesFromPlane(data, saltCursor, plane, VG2_SALT_BYTES);
-  const keys = await deriveVg2Keys(key, salt, kdfIterations);
+  const keys = await getKeys(salt);
   const bodyCursor = createChaCha20SlotCursor(
     width,
     height,
@@ -147,23 +167,23 @@ async function decodeVg2SingleMode(
 
 async function probeOtherV2Modes(
   stego: PixelBuffer,
-  selectedMode: Exclude<AttackMode, 'mask'>,
+  selectedMode: SpatialTextMode,
   key: string,
-  kdfIterations?: number
+  kdfIterations?: number,
+  keyCache?: Map<string, Vg2DerivedKeys>
 ): Promise<AttackMode | null> {
   const isBit0Keyed =
     selectedMode === 'ghost' || selectedMode === 'storm' || selectedMode === 'glitch';
-  const toTry: Array<Exclude<AttackMode, 'mask'>> = [];
+  const toTry: SpatialTextMode[] = [];
   if (!isBit0Keyed) toTry.push('ghost');
   if (selectedMode !== 'fringe') toTry.push('fringe');
   if (selectedMode !== 'edge') toTry.push('edge');
 
   for (const candidate of toTry) {
     try {
-      await decodeVg2SingleMode(stego, candidate, key, kdfIterations);
+      await decodeVg2SingleMode(stego, candidate, key, kdfIterations, keyCache);
       return candidate;
     } catch (err) {
-      // PAYLOAD_TAMPERED means the header authenticated cleanly in that mode!
       if (err instanceof StegoError && err.code === 'PAYLOAD_TAMPERED') {
         return candidate;
       }
@@ -193,6 +213,13 @@ export function decodeStego(
 
   if (stego.width * stego.height > MAX_DECODE_PIXELS) {
     throw new StegoError('IMAGE_TOO_LARGE', STRINGS.ingest.errTooManyPixels);
+  }
+
+  if (mode === 'deepwater') {
+    throw new StegoError(
+      'UNSUPPORTED_PROTOCOL',
+      'M7 Deepwater requires async decodeStegoAsync / decodeAutoAsync.'
+    );
   }
 
   if (mode === 'mask') {
@@ -255,7 +282,6 @@ export function decodeStego(
     if (err instanceof StegoError) {
       throw err;
     }
-    // Never silently map unknown runtime errors to CORRUPT_LENGTH (E4)
     throw new StegoError(
       'INVALID_IMAGE',
       err instanceof Error ? err.message : STRINGS.ingest.errDecodeFailed
@@ -264,12 +290,90 @@ export function decodeStego(
 }
 
 /**
- * Primary async decoder supporting VG v2 (authenticated) + automatic VG v1 legacy fallback.
- * Strictly preserves error taxonomy:
- *  - PAYLOAD_TAMPERED (header auth passed, payload GCM tag failed)
- *  - WRONG_MODE       (valid v2 or v1 payload detected in another mode)
- *  - AUTH_FAILED      (v2 header GCM tag failed — wrong key, mode, or header damage)
- *  - PAYLOAD_TRUNCATED / CORRUPT_LENGTH / INVALID_UTF8 / MAGIC_MISMATCH
+ * Unified Automatic Decoder (V3-DEEPWATER §5.1):
+ * Requires ONLY `(stego, passphrase)`. Automatically identifies VG v3 (M7 Deepwater),
+ * VG v2 (spatial bit-0 / bit-2 / Edge), or VG v1 legacy — deriving keys at most once
+ * per distinct salt and never silently downgrading an authenticated VG v3 failure.
+ */
+export async function decodeAutoAsync(
+  stego: PixelBuffer,
+  passphrase: string,
+  options: DecodeOptions = {}
+): Promise<DecodeResult> {
+  const t0 = performance.now();
+  if (
+    !stego ||
+    stego.width <= 0 ||
+    stego.height <= 0 ||
+    stego.data.length !== stego.width * stego.height * 4
+  ) {
+    throw new StegoError('INVALID_IMAGE', STRINGS.ingest.errDecodeFailed);
+  }
+  if (stego.width * stego.height > MAX_DECODE_PIXELS) {
+    throw new StegoError('IMAGE_TOO_LARGE', STRINGS.ingest.errTooManyPixels);
+  }
+
+  // 1. Probe VG v3 / M7 Deepwater first (fast RS outer-metadata check, < 1 ms)
+  const yPlane = rgbaToLuma(stego.data, stego.width, stego.height);
+  const v3Probe = probeVg3OuterMeta(yPlane, stego.width, stego.height);
+  if (v3Probe) {
+    // Authoritative VG v3 metadata found — do NOT silently downgrade to v2/v1 if auth fails!
+    return decodeDeepwater(stego, passphrase, { argon2Params: options.argon2Override });
+  }
+
+  // 2. Probe VG v2 spatial modes (deduplicating PBKDF2 derivation per unique salt)
+  const keyCache = new Map<string, Vg2DerivedKeys>();
+  const spatialOrder: SpatialTextMode[] = ['ghost', 'fringe', 'edge'];
+
+  for (const mode of spatialOrder) {
+    try {
+      const extracted = await decodeVg2SingleMode(
+        stego,
+        mode,
+        passphrase,
+        options.kdfIterations,
+        keyCache
+      );
+      return {
+        kind: 'text',
+        mode,
+        protocolVersion: 'v2',
+        authenticated: true,
+        text: extracted.text,
+        byteLength: extracted.byteLength,
+        elapsedMs: performance.now() - t0
+      };
+    } catch (err) {
+      if (
+        err instanceof StegoError &&
+        (err.code === 'PAYLOAD_TAMPERED' || err.code === 'INVALID_UTF8')
+      ) {
+        throw err;
+      }
+    }
+  }
+
+  // 3. Probe VG v1 legacy modes (unauthenticated backward compatibility)
+  for (const mode of spatialOrder) {
+    try {
+      return decodeStego(stego, mode, passphrase);
+    } catch (err) {
+      if (
+        err instanceof StegoError &&
+        (err.code === 'CORRUPT_LENGTH' ||
+          err.code === 'WRONG_KEY' ||
+          err.code === 'INVALID_UTF8')
+      ) {
+        throw err;
+      }
+    }
+  }
+
+  throw new StegoError('AUTH_FAILED', STRINGS.decode.errAuthFailed);
+}
+
+/**
+ * Explicit-mode async decoder (supports M7 Deepwater, VG v2, VG v1, and M6 Double Exposure).
  */
 export async function decodeStegoAsync(
   stego: PixelBuffer,
@@ -292,6 +396,10 @@ export async function decodeStegoAsync(
     throw new StegoError('IMAGE_TOO_LARGE', STRINGS.ingest.errTooManyPixels);
   }
 
+  if (mode === 'deepwater') {
+    return decodeDeepwater(stego, key, { argon2Params: options.argon2Override });
+  }
+
   if (mode === 'mask') {
     const image = decodeMask(stego);
     return {
@@ -308,9 +416,17 @@ export async function decodeStegoAsync(
     return decodeStego(stego, mode, key);
   }
 
+  const keyCache = new Map<string, Vg2DerivedKeys>();
+
   // Try VG v2 authenticated decode first
   try {
-    const extracted = await decodeVg2SingleMode(stego, mode, key, options.kdfIterations);
+    const extracted = await decodeVg2SingleMode(
+      stego,
+      mode,
+      key,
+      options.kdfIterations,
+      keyCache
+    );
     return {
       kind: 'text',
       mode,
@@ -321,7 +437,6 @@ export async function decodeStegoAsync(
       elapsedMs: performance.now() - t0
     };
   } catch (v2Err) {
-    // Immediate authoritative errors from VG v2 (do NOT mask with v1 fallback!)
     if (
       v2Err instanceof StegoError &&
       (v2Err.code === 'PAYLOAD_TAMPERED' || v2Err.code === 'INVALID_UTF8')
@@ -329,17 +444,23 @@ export async function decodeStegoAsync(
       throw v2Err;
     }
 
-    // In 'auto' mode, attempt VG v1 legacy decode before concluding failure
+    // Check if image actually holds VG v3 Deepwater when user selected a spatial mode
+    const yPlane = rgbaToLuma(stego.data, stego.width, stego.height);
+    if (probeVg3OuterMeta(yPlane, stego.width, stego.height)) {
+      throw new StegoError(
+        'WRONG_MODE',
+        STRINGS.decode.errWrongMode('M7 Deepwater (VG v3)', MODE_CATALOG[mode].name),
+        { detectedMode: 'deepwater', detectedVersion: 'v3' }
+      );
+    }
+
     if (requestedVersion === 'auto') {
       try {
-        const v1Result = decodeStego(stego, mode, key);
-        return v1Result;
+        return decodeStego(stego, mode, key);
       } catch (v1Err) {
-        // If VG v1 detected another mode, report WRONG_MODE immediately
         if (v1Err instanceof StegoError && v1Err.code === 'WRONG_MODE') {
           throw v1Err;
         }
-        // If VG v1 matched magic "VG" cleanly but had corrupt/truncated length, report that
         if (
           v1Err instanceof StegoError &&
           (v1Err.code === 'CORRUPT_LENGTH' ||
@@ -350,7 +471,6 @@ export async function decodeStegoAsync(
           if (v2Err instanceof StegoError && v2Err.code === 'PAYLOAD_TRUNCATED') {
             throw v2Err;
           }
-          // Only surface v1 length error if image was actually too small or magic matched
           if (v1Err.code !== 'PAYLOAD_TRUNCATED' || stego.width * stego.height * 3 < 40) {
             throw v1Err;
           }
@@ -358,9 +478,14 @@ export async function decodeStegoAsync(
       }
     }
 
-    // Probe other modes under VG v2 to give precise WRONG_MODE diagnostics
     if (v2Err instanceof StegoError && v2Err.code === 'AUTH_FAILED') {
-      const detectedV2 = await probeOtherV2Modes(stego, mode, key, options.kdfIterations);
+      const detectedV2 = await probeOtherV2Modes(
+        stego,
+        mode,
+        key,
+        options.kdfIterations,
+        keyCache
+      );
       if (detectedV2) {
         const detectedLabel =
           detectedV2 === 'ghost'

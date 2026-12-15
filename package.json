@@ -1,9 +1,9 @@
 {
   "name": "spectre-stego",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "SPECTRE//STEGO — Zero-backend, client-side authenticated steganographic payload injector, forensic analyzer, and recovery suite (VG v2 / v1)",
+  "description": "SPECTRE//STEGO v3 Deepwater — Zero-backend, client-side transform-domain (JPEG Q80 robust) & spatial authenticated steganographic suite (VG v3 / v2 / v1)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -34,10 +34,14 @@
     "globals": "^17.15.0",
     "playwright": "^1.51.1",
     "pngjs": "^7.0.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.76.0",
     "vite": "^6.2.2",
     "vitest": "^3.0.9"
+  },
+  "dependencies": {
+    "hash-wasm": "^4.13.0"
   }
 }

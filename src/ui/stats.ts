@@ -60,7 +60,9 @@ export function createStatsPanel(): StatsPanelHandle {
       psnrTile.val.textContent = Number.isFinite(stats.psnr)
         ? `${stats.psnr.toFixed(2)} dB`
         : '∞ dB';
-      psnrTile.sub.textContent = `${stats.elapsedMs.toFixed(1)} ms embed`;
+      psnrTile.sub.textContent = stats.selfCheckPassed
+        ? `${stats.elapsedMs.toFixed(0)} ms · Q${stats.robustProfile === 'ROBUST_Q85' ? 85 : 80} self-check PASS (T${stats.robustTierUsed ?? 0})`
+        : `${stats.elapsedMs.toFixed(1)} ms embed`;
 
       deltaTile.val.textContent = `±${stats.maxChannelDelta}`;
       deltaTile.sub.textContent =

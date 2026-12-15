@@ -1,27 +1,43 @@
 import './styles/main.css';
 
 import { computeWireBitsForMessage } from './core/codec/header.ts';
+import {
+  assessPassphraseStrength,
+  generateStrongPassphrase
+} from './core/crypto/passphrase.ts';
+import { computeDeepwaterCapacity } from './core/deepwater/codec.ts';
 import { computeTextCapacityBytes } from './core/embed/index.ts';
-import { MODE_CATALOG, type AttackMode, type ProtocolVersion } from './core/types.ts';
+import {
+  LEGACY_SPATIAL_MODES,
+  MODE_CATALOG,
+  type AttackMode,
+  type ProtocolVersion,
+  type RobustProfile
+} from './core/types.ts';
 import { loadPrefs, savePrefs, type PersistedPrefs } from './state/store.ts';
 import { STRINGS } from './strings.ts';
 import { createDecoderPanel } from './ui/decoderpanel.ts';
 import { createDeliveryRulesCard } from './ui/deliveryrules.ts';
 import { createDropzone, ingestImageFile, type IngestedImage } from './ui/ingest.ts';
 import { createFieldManualPanel } from './ui/manual.ts';
-import { createModeSelector } from './ui/modeselector.ts';
 import { createOutputLab } from './ui/outputlab/index.ts';
 import { createStrengthSlider } from './ui/strengthslider.ts';
 import { applyTheme, toggleTheme } from './ui/theme.ts';
 import { runEmbedAsync } from './workers/client.ts';
 
 type TopTab = 'inject' | 'decode' | 'manual';
+type UiProfile = 'robust' | 'capacity' | 'art';
+
+function modeToProfile(mode: AttackMode): UiProfile {
+  if (mode === 'deepwater') return 'robust';
+  if (mode === 'mask') return 'art';
+  return 'capacity';
+}
 
 function mountApp(): void {
   const root = document.getElementById('app');
   if (!root) return;
 
-  // Prevent browser navigating away on accidental file drop outside dropzones (AC-01.5)
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('drop', (e) => e.preventDefault());
 
@@ -29,9 +45,13 @@ function mountApp(): void {
   applyTheme(prefs.theme);
 
   let activeTopTab: TopTab = 'inject';
+  let activeProfile: UiProfile = modeToProfile(prefs.mode);
+  let lastSpatialMode: AttackMode =
+    prefs.mode !== 'deepwater' && prefs.mode !== 'mask' ? prefs.mode : 'ghost';
   let coverImage: IngestedImage | null = null;
   let guestImage: IngestedImage | null = null;
   let embedBusy = false;
+  let lastEmbedError: string | null = null;
 
   const shell = document.createElement('div');
   shell.className = 'shell';
@@ -148,6 +168,7 @@ function mountApp(): void {
       try {
         const ingested = await ingestImageFile(file, { downsample: true });
         coverImage = ingested;
+        lastEmbedError = null;
         coverDropzone.showLoaded(ingested);
         outputLab.reset();
         syncInjectState();
@@ -166,7 +187,7 @@ function mountApp(): void {
   const firstRunDeliveryCard = createDeliveryRulesCard('first-run-delivery-rules');
   coverPanel.append(coverHeader, coverDropzone.element, firstRunDeliveryCard);
 
-  // 02 / Attack Style
+  // 02 / Purpose-Driven Embedding Profiles (V3-DEEPWATER §2 & §6)
   const stylePanel = document.createElement('section');
   stylePanel.className = 'panel';
   stylePanel.setAttribute('aria-labelledby', 'style-heading');
@@ -182,26 +203,169 @@ function mountApp(): void {
   styleMeta.dataset.testid = 'active-mode-threat';
   styleHeader.append(styleH2, styleMeta);
 
-  const modeSelector = createModeSelector(prefs.mode, (nextMode: AttackMode) => {
-    prefs.mode = nextMode;
+  const profileGrid = document.createElement('div');
+  profileGrid.className = 'mode-grid';
+  profileGrid.setAttribute('role', 'radiogroup');
+  profileGrid.setAttribute('aria-label', 'Embedding profile');
+
+  const profileDefs: Array<{
+    id: UiProfile;
+    code: string;
+    badge: string;
+    name: string;
+    desc: string;
+  }> = [
+    {
+      id: 'robust',
+      code: 'M7 · DEFAULT',
+      badge: 'JPEG Q80',
+      name: 'Robust (Deepwater)',
+      desc: 'Robust encrypted embedding — tested through JPEG quality 80, 4:2:0 chroma subsampling.'
+    },
+    {
+      id: 'capacity',
+      code: 'ADVANCED',
+      badge: 'PNG ONLY',
+      name: 'Capacity (Spatial VG v2)',
+      desc: 'Higher capacity — PNG must remain pixel-identical. Includes spatial visual variants.'
+    },
+    {
+      id: 'art',
+      code: 'M6 · ART',
+      badge: 'UNAUTHENTICATED',
+      name: 'Art (Double Exposure)',
+      desc: 'Quantized 2-bpp buried image layer. Unauthenticated art feature — not covert secrecy.'
+    }
+  ];
+
+  const profileBtns = new Map<UiProfile, HTMLButtonElement>();
+  for (const def of profileDefs) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mode-card';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', def.id === activeProfile ? 'true' : 'false');
+    btn.dataset.testid = `profile-card-${def.id}`;
+
+    const head = document.createElement('div');
+    head.className = 'mode-card-head';
+    const code = document.createElement('span');
+    code.className = 'mode-code';
+    code.textContent = def.code;
+    const plane = document.createElement('span');
+    plane.className = 'mode-plane';
+    plane.textContent = def.badge;
+    head.append(code, plane);
+
+    const name = document.createElement('div');
+    name.className = 'mode-name';
+    name.textContent = def.name;
+    const desc = document.createElement('div');
+    desc.className = 'mode-desc';
+    desc.textContent = def.desc;
+
+    btn.append(head, name, desc);
+    btn.addEventListener('click', () => selectProfile(def.id));
+    profileGrid.appendChild(btn);
+    profileBtns.set(def.id, btn);
+  }
+
+  // Robust sub-profile selector (ROBUST_Q80 default vs ROBUST_Q85 lower impact)
+  const robustOptsBox = document.createElement('div');
+  robustOptsBox.className = 'slider-box';
+  robustOptsBox.dataset.testid = 'robust-profile-box';
+  const robustLabel = document.createElement('label');
+  robustLabel.className = 'field-label';
+  robustLabel.htmlFor = 'robust-profile-select';
+  robustLabel.textContent = 'ROBUSTNESS TARGET (M7 DEEPWATER · ARGON2ID 64 MiB)';
+  const robustSelect = document.createElement('select');
+  robustSelect.id = 'robust-profile-select';
+  robustSelect.className = 'select-input';
+  robustSelect.dataset.testid = 'robust-profile-select';
+  const rOpt80 = document.createElement('option');
+  rOpt80.value = 'ROBUST_Q80';
+  rOpt80.textContent = 'ROBUST_Q80 (Default — Tested through JPEG Q80 4:2:0 & 2× Q85)';
+  const rOpt85 = document.createElement('option');
+  rOpt85.value = 'ROBUST_Q85';
+  rOpt85.textContent = 'ROBUST_Q85 (Lower visual impact — Tested through JPEG Q85 4:2:0)';
+  robustSelect.append(rOpt80, rOpt85);
+  robustSelect.value = prefs.robustProfile;
+  robustSelect.addEventListener('change', () => {
+    prefs.robustProfile = robustSelect.value as RobustProfile;
+    lastEmbedError = null;
     savePrefs(prefs);
-    modeSelector.setActive(nextMode);
-    decoderPanel.syncPrefs(prefs.mode, prefs.key);
-    if (!coverImage && (nextMode === 'storm' || nextMode === 'glitch')) {
+    syncInjectState();
+  });
+  robustOptsBox.append(robustLabel, robustSelect);
+
+  // Advanced Capacity spatial sub-mode selector
+  const capacityOptsBox = document.createElement('div');
+  capacityOptsBox.className = 'slider-box hidden';
+  capacityOptsBox.dataset.testid = 'capacity-options-box';
+
+  const capWarn = document.createElement('div');
+  capWarn.className = 'inline-notice';
+  capWarn.textContent =
+    'Capacity mode embeds in spatial bit planes — PNG must remain pixel-identical. Visual variants (Storm/Fringe/Datamosh) change appearance, not cryptographic strength.';
+
+  const capSubLabel = document.createElement('label');
+  capSubLabel.className = 'field-label';
+  capSubLabel.htmlFor = 'spatial-mode-select';
+  capSubLabel.textContent = 'SPATIAL VARIANT (M1–M5)';
+
+  const spatialSelect = document.createElement('select');
+  spatialSelect.id = 'spatial-mode-select';
+  spatialSelect.className = 'select-input';
+  spatialSelect.dataset.testid = 'spatial-mode-select';
+  for (const m of LEGACY_SPATIAL_MODES) {
+    const meta = MODE_CATALOG[m];
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = `${meta.code} · ${meta.name} (bit ${meta.bitPlane}) — ${meta.shortDesc}`;
+    if (m === lastSpatialMode) opt.selected = true;
+    spatialSelect.appendChild(opt);
+  }
+  spatialSelect.addEventListener('change', () => {
+    lastSpatialMode = spatialSelect.value as AttackMode;
+    prefs.mode = lastSpatialMode;
+    savePrefs(prefs);
+    if (!coverImage && (lastSpatialMode === 'storm' || lastSpatialMode === 'glitch')) {
       coverDropzone.pulse();
     }
     syncInjectState();
   });
-
-  const modeExtras = document.createElement('div');
-  modeExtras.className = 'mode-extras';
 
   const strengthSlider = createStrengthSlider((val) => {
     prefs.sliders[prefs.mode] = val;
     savePrefs(prefs);
   });
 
-  // Guest Dropzone for M6 Double Exposure
+  // Compatibility protocol selector inside Capacity options (VG v2 default; VG v1 legacy hidden here)
+  const protoLabel = document.createElement('label');
+  protoLabel.htmlFor = 'protocol-version-select';
+  protoLabel.className = 'field-label';
+  protoLabel.textContent = STRINGS.inject.protocolLabel;
+  const protoSelect = document.createElement('select');
+  protoSelect.id = 'protocol-version-select';
+  protoSelect.className = 'select-input';
+  protoSelect.dataset.testid = 'protocol-version-select';
+  const optV2 = document.createElement('option');
+  optV2.value = 'v2';
+  optV2.textContent = 'VG v2 · Authenticated AES-256-GCM + PBKDF2 600k';
+  const optV1 = document.createElement('option');
+  optV1.value = 'v1';
+  optV1.textContent = 'VG v1 · Legacy Compatibility Only (Unauthenticated Obfuscation)';
+  protoSelect.append(optV2, optV1);
+  protoSelect.value = prefs.protocolVersion === 'v1' ? 'v1' : 'v2';
+  protoSelect.addEventListener('change', () => {
+    prefs.protocolVersion = protoSelect.value as ProtocolVersion;
+    savePrefs(prefs);
+    syncInjectState();
+  });
+
+  capacityOptsBox.append(capWarn, capSubLabel, spatialSelect, strengthSlider.element, protoLabel, protoSelect);
+
+  // Guest Dropzone for M6 Art Double Exposure
   const guestWrap = document.createElement('div');
   guestWrap.className = 'field hidden';
   guestWrap.dataset.testid = 'guest-dropzone-wrap';
@@ -234,10 +398,9 @@ function mountApp(): void {
   });
   guestWrap.append(guestTitle, guestDropzone.element);
 
-  modeExtras.append(strengthSlider.element, guestWrap);
-  stylePanel.append(styleHeader, modeSelector.element, modeExtras);
+  stylePanel.append(styleHeader, profileGrid, robustOptsBox, capacityOptsBox, guestWrap);
 
-  // 03 / Payload & Key
+  // 03 / Payload & Mandatory Encryption Passphrase
   const payloadPanel = document.createElement('section');
   payloadPanel.className = 'panel';
   payloadPanel.setAttribute('aria-labelledby', 'payload-heading');
@@ -248,38 +411,7 @@ function mountApp(): void {
   payloadH2.id = 'payload-heading';
   payloadH2.className = 'panel-title';
   payloadH2.textContent = STRINGS.inject.payloadHeading;
-
-  const protoSelectWrap = document.createElement('div');
-  protoSelectWrap.style.display = 'inline-flex';
-  protoSelectWrap.style.alignItems = 'center';
-  protoSelectWrap.style.gap = '0.45rem';
-  const protoLabel = document.createElement('label');
-  protoLabel.htmlFor = 'protocol-version-select';
-  protoLabel.className = 'panel-meta';
-  protoLabel.textContent = STRINGS.inject.protocolLabel;
-  const protoSelect = document.createElement('select');
-  protoSelect.id = 'protocol-version-select';
-  protoSelect.className = 'select-input';
-  protoSelect.style.width = 'auto';
-  protoSelect.style.padding = '0.28rem 0.5rem';
-  protoSelect.style.fontSize = '0.74rem';
-  protoSelect.dataset.testid = 'protocol-version-select';
-
-  const optV2 = document.createElement('option');
-  optV2.value = 'v2';
-  optV2.textContent = 'VG v2 · AES-256-GCM + PBKDF2 600k';
-  const optV1 = document.createElement('option');
-  optV1.value = 'v1';
-  optV1.textContent = 'VG v1 · Legacy (Unauthenticated)';
-  protoSelect.append(optV2, optV1);
-  protoSelect.value = prefs.protocolVersion;
-  protoSelect.addEventListener('change', () => {
-    prefs.protocolVersion = protoSelect.value as ProtocolVersion;
-    savePrefs(prefs);
-    syncInjectState();
-  });
-  protoSelectWrap.append(protoLabel, protoSelect);
-  payloadHeader.append(payloadH2, protoSelectWrap);
+  payloadHeader.appendChild(payloadH2);
 
   const msgField = document.createElement('div');
   msgField.className = 'field';
@@ -302,7 +434,10 @@ function mountApp(): void {
   msgTextarea.className = 'textarea';
   msgTextarea.dataset.testid = 'payload-message-input';
   msgTextarea.placeholder = STRINGS.inject.messagePlaceholder;
-  msgTextarea.addEventListener('input', () => syncInjectState());
+  msgTextarea.addEventListener('input', () => {
+    lastEmbedError = null;
+    syncInjectState();
+  });
 
   msgField.append(msgLabelRow, msgTextarea);
 
@@ -315,10 +450,17 @@ function mountApp(): void {
   keyField.className = 'field';
   keyField.dataset.testid = 'inject-key-field';
 
+  const keyLabelRow = document.createElement('div');
+  keyLabelRow.className = 'field-label-row';
   const keyLabel = document.createElement('label');
   keyLabel.className = 'field-label';
   keyLabel.htmlFor = 'inject-key-input';
   keyLabel.textContent = STRINGS.inject.keyLabel;
+  const keyStrengthMeter = document.createElement('span');
+  keyStrengthMeter.className = 'field-meter';
+  keyStrengthMeter.dataset.testid = 'passphrase-strength-meter';
+  keyStrengthMeter.textContent = 'REQUIRED';
+  keyLabelRow.append(keyLabel, keyStrengthMeter);
 
   const keyRow = document.createElement('div');
   keyRow.className = 'key-row';
@@ -334,8 +476,28 @@ function mountApp(): void {
   keyInput.value = prefs.key;
   keyInput.addEventListener('input', () => {
     prefs.key = keyInput.value;
+    lastEmbedError = null;
     savePrefs(prefs);
     decoderPanel.syncPrefs(prefs.mode, prefs.key);
+    syncInjectState();
+  });
+
+  const genKeyBtn = document.createElement('button');
+  genKeyBtn.type = 'button';
+  genKeyBtn.className = 'secondary-btn';
+  genKeyBtn.dataset.testid = 'generate-passphrase-btn';
+  genKeyBtn.textContent = 'GENERATE';
+  genKeyBtn.addEventListener('click', () => {
+    const strong = generateStrongPassphrase(5);
+    keyInput.value = strong;
+    keyInput.type = 'text';
+    revealKeyBtn.textContent = 'HIDE';
+    revealKeyBtn.setAttribute('aria-pressed', 'true');
+    prefs.key = strong;
+    lastEmbedError = null;
+    savePrefs(prefs);
+    decoderPanel.syncPrefs(prefs.mode, prefs.key);
+    syncInjectState();
   });
 
   const revealKeyBtn = document.createElement('button');
@@ -350,9 +512,8 @@ function mountApp(): void {
     revealKeyBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
   });
 
-  keyRow.append(keyInput, revealKeyBtn);
+  keyRow.append(keyInput, genKeyBtn, revealKeyBtn);
 
-  // Opt-in passphrase persistence checkbox (default unchecked — A5 OPSEC)
   const rememberLabel = document.createElement('label');
   rememberLabel.className = 'checkbox-row';
   const rememberCheckbox = document.createElement('input');
@@ -373,7 +534,7 @@ function mountApp(): void {
   keyHint.className = 'field-hint';
   keyHint.textContent = STRINGS.inject.keyHint;
 
-  keyField.append(keyLabel, keyRow, rememberLabel, keyHint);
+  keyField.append(keyLabelRow, keyRow, rememberLabel, keyHint);
 
   const injectError = document.createElement('div');
   injectError.className = 'inline-error hidden';
@@ -462,97 +623,188 @@ function mountApp(): void {
     manualPanel.classList.toggle('hidden', tab !== 'manual');
   }
 
+  function selectProfile(profile: UiProfile): void {
+    activeProfile = profile;
+    lastEmbedError = null;
+    for (const [id, btn] of profileBtns.entries()) {
+      btn.setAttribute('aria-checked', id === profile ? 'true' : 'false');
+    }
+    if (profile === 'robust') {
+      prefs.mode = 'deepwater';
+      prefs.protocolVersion = 'v3';
+    } else if (profile === 'art') {
+      prefs.mode = 'mask';
+    } else {
+      prefs.mode = lastSpatialMode;
+      prefs.protocolVersion = protoSelect.value === 'v1' ? 'v1' : 'v2';
+    }
+    savePrefs(prefs);
+    syncInjectState();
+  }
+
   function syncInjectState(): void {
     const mode = prefs.mode;
     const meta = MODE_CATALOG[mode];
-    const ver = prefs.protocolVersion;
+    const isRobust = activeProfile === 'robust';
+    const isCapacity = activeProfile === 'capacity';
+    const isArt = activeProfile === 'art';
+    const ver: ProtocolVersion = isRobust
+      ? 'v3'
+      : protoSelect.value === 'v1'
+        ? 'v1'
+        : 'v2';
 
     styleMeta.textContent = meta.threatPosture;
+    robustOptsBox.classList.toggle('hidden', !isRobust);
+    capacityOptsBox.classList.toggle('hidden', !isCapacity);
+    guestWrap.classList.toggle('hidden', !isArt);
+    msgField.classList.toggle('hidden', isArt);
+    keyField.classList.toggle('hidden', isArt);
     strengthSlider.sync(mode, prefs.sliders[mode]);
-
-    if (coverImage) {
-      const capBytes = computeTextCapacityBytes(
-        coverImage.buffer.width,
-        coverImage.buffer.height,
-        ver
-      );
-      coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | ${capBytes.toLocaleString('en-US')} B MAX TEXT (${ver.toUpperCase()})`;
-    }
-
-    const isMask = meta.requiresGuest;
-    guestWrap.classList.toggle('hidden', !isMask);
-    msgField.classList.toggle('hidden', isMask);
-    keyField.classList.toggle('hidden', isMask);
-    protoSelectWrap.classList.toggle('hidden', isMask);
 
     injectError.textContent = '';
     injectError.classList.add('hidden');
 
-    if (isMask) {
-      if (!guestImage) {
-        maskModeNote.textContent = STRINGS.inject.missingGuestError;
-        maskModeNote.classList.remove('hidden');
-      } else {
-        maskModeNote.textContent = `Hidden guest ready (${guestImage.buffer.width}×${guestImage.buffer.height}) — will be buried at 2 bpp inside cover RGB bits 1–0.`;
-        maskModeNote.classList.remove('hidden');
+    if (isArt) {
+      if (coverImage) {
+        coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | ART DOUBLE EXPOSURE (2 BPP UNAUTHENTICATED)`;
       }
+      maskModeNote.textContent = guestImage
+        ? `Guest art image ready (${guestImage.buffer.width}×${guestImage.buffer.height}) — unauthenticated 2-bpp quantized shadow.`
+        : STRINGS.inject.missingGuestError;
+      maskModeNote.classList.remove('hidden');
+      runBtn.textContent = 'EMBED ART LAYER ▸';
       runBtn.disabled = embedBusy || !coverImage || !guestImage;
       return;
     }
 
+    runBtn.textContent = STRINGS.inject.runCta;
     maskModeNote.classList.add('hidden');
 
-    const msg = msgTextarea.value;
-    const { payloadBytes, totalBits } = computeWireBitsForMessage(msg, ver);
-    const capacityBits = coverImage
-      ? computeTextCapacityBytes(coverImage.buffer.width, coverImage.buffer.height, ver) * 8 +
-        (ver === 'v2' ? 54 * 8 : 5 * 8)
-      : 0;
-    const isOver = coverImage !== null && payloadBytes > 0 && totalBits > capacityBits;
-
-    if (coverImage) {
-      msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} / ${capacityBits.toLocaleString('en-US')} bits)`;
+    // Passphrase strength assessment (mandatory for v3 & v2; advisory for legacy v1)
+    const enforcePassphrase = ver !== 'v1';
+    const passAssessment = assessPassphraseStrength(keyInput.value);
+    if (keyInput.value.length === 0) {
+      keyStrengthMeter.textContent = enforcePassphrase ? 'REQUIRED (MIN 12 CHARS / 48 BITS)' : 'OPTIONAL (VG v1 LEGACY)';
+      keyStrengthMeter.classList.toggle('is-over', enforcePassphrase);
     } else {
-      msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} bits w/ ${ver.toUpperCase()} overhead)`;
+      keyStrengthMeter.textContent = `${passAssessment.label} (~${passAssessment.estimatedBits} bits)`;
+      keyStrengthMeter.classList.toggle('is-over', enforcePassphrase && !passAssessment.valid);
     }
-    msgMeter.classList.toggle('is-over', isOver);
 
-    if (isOver) {
-      injectError.textContent = STRINGS.inject.oversizeError(totalBits, capacityBits);
+    const msg = msgTextarea.value;
+    const { payloadBytes, totalBits } = computeWireBitsForMessage(msg, ver === 'v3' ? 'v2' : ver);
+
+    let isOver = false;
+    let coverUnsuitable = false;
+
+    if (isRobust) {
+      if (coverImage) {
+        const cap = computeDeepwaterCapacity(
+          coverImage.buffer.width,
+          coverImage.buffer.height,
+          prefs.robustProfile
+        );
+        if (!cap.suitable) {
+          coverUnsuitable = true;
+          coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | UNSUITABLE FOR ${prefs.robustProfile}`;
+          injectError.textContent = cap.reason ?? 'Cover image is too small for M7 Deepwater.';
+          injectError.classList.remove('hidden');
+          msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B / 0 B (${prefs.robustProfile})`;
+          msgMeter.classList.add('is-over');
+        } else {
+          coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | ${cap.maxPayloadBytes.toLocaleString('en-US')} B MAX (${prefs.robustProfile})`;
+          isOver = payloadBytes > cap.maxPayloadBytes;
+          msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} / ${cap.maxPayloadBytes.toLocaleString('en-US')} B (${prefs.robustProfile})`;
+          msgMeter.classList.toggle('is-over', isOver);
+          if (isOver) {
+            injectError.textContent = `Payload (${payloadBytes.toLocaleString('en-US')} B) exceeds ${prefs.robustProfile} capacity (${cap.maxPayloadBytes.toLocaleString('en-US')} B). Shorten message, use a larger photo, or explicitly switch to Capacity mode.`;
+            injectError.classList.remove('hidden');
+          }
+        }
+      } else {
+        msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${prefs.robustProfile})`;
+        msgMeter.classList.remove('is-over');
+      }
+    } else {
+      const capBytes = coverImage
+        ? computeTextCapacityBytes(coverImage.buffer.width, coverImage.buffer.height, ver)
+        : 0;
+      const capacityBits = coverImage
+        ? capBytes * 8 + (ver === 'v2' ? 54 * 8 : 5 * 8)
+        : 0;
+      if (coverImage) {
+        coverMeta.textContent = `${coverImage.buffer.width}×${coverImage.buffer.height} | ${capBytes.toLocaleString('en-US')} B MAX (${ver.toUpperCase()} PNG ONLY)`;
+        msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B (${totalBits.toLocaleString('en-US')} / ${capacityBits.toLocaleString('en-US')} bits)`;
+      } else {
+        msgMeter.textContent = `${payloadBytes.toLocaleString('en-US')} B`;
+      }
+      isOver = coverImage !== null && payloadBytes > 0 && totalBits > capacityBits;
+      msgMeter.classList.toggle('is-over', isOver);
+      if (isOver) {
+        injectError.textContent = STRINGS.inject.oversizeError(totalBits, capacityBits);
+        injectError.classList.remove('hidden');
+      }
+    }
+
+    if (
+      !coverUnsuitable &&
+      !isOver &&
+      enforcePassphrase &&
+      keyInput.value.length > 0 &&
+      !passAssessment.valid
+    ) {
+      injectError.textContent = passAssessment.reason ?? 'Passphrase is too weak.';
+      injectError.classList.remove('hidden');
+    } else if (!coverUnsuitable && !isOver && lastEmbedError) {
+      injectError.textContent = lastEmbedError;
       injectError.classList.remove('hidden');
     }
 
-    runBtn.disabled = embedBusy || !coverImage || payloadBytes === 0 || isOver;
+    const passOk = !enforcePassphrase || passAssessment.valid;
+    runBtn.disabled =
+      embedBusy || !coverImage || coverUnsuitable || payloadBytes === 0 || isOver || !passOk;
   }
 
   runBtn.addEventListener('click', async () => {
     if (!coverImage || embedBusy) return;
     const mode = prefs.mode;
-    const isMask = MODE_CATALOG[mode].requiresGuest;
-    if (isMask && !guestImage) {
+    const isArt = activeProfile === 'art';
+    const isRobust = activeProfile === 'robust';
+    if (isArt && !guestImage) {
       injectError.textContent = STRINGS.inject.missingGuestError;
       injectError.classList.remove('hidden');
       return;
     }
 
     embedBusy = true;
+    lastEmbedError = null;
     injectError.classList.add('hidden');
+    outputLab.reset();
     runBtn.disabled = true;
     runBtn.textContent = '';
     const spin = document.createElement('span');
     spin.className = 'spinner';
     spin.setAttribute('aria-hidden', 'true');
-    runBtn.append(spin, document.createTextNode(STRINGS.inject.runningCta));
-    runStatus.textContent = `Running ${MODE_CATALOG[mode].name} (${prefs.protocolVersion.toUpperCase()})...`;
+    runBtn.append(
+      spin,
+      document.createTextNode(
+        isRobust ? STRINGS.inject.runningCta : STRINGS.inject.runningSpatialCta
+      )
+    );
+    runStatus.textContent = isRobust
+      ? `Running M7 Deepwater (${prefs.robustProfile}) + closed-loop JPEG self-check...`
+      : `Running ${MODE_CATALOG[mode].name}...`;
 
     try {
       const result = await runEmbedAsync(coverImage.buffer, {
         mode,
         key: prefs.key,
-        message: isMask ? undefined : msgTextarea.value,
+        message: isArt ? undefined : msgTextarea.value,
         slider: prefs.sliders[mode],
-        protocolVersion: prefs.protocolVersion,
-        guest: isMask ? guestImage?.buffer : undefined
+        robustProfile: prefs.robustProfile,
+        protocolVersion: isRobust ? 'v3' : prefs.protocolVersion,
+        guest: isArt ? guestImage?.buffer : undefined
       });
       outputLab.showResult({
         mode,
@@ -560,15 +812,18 @@ function mountApp(): void {
         output: result.output,
         stats: result.stats
       });
-      runStatus.textContent = `Done (${result.stats.protocolVersion.toUpperCase()}, ${result.stats.elapsedMs.toFixed(1)} ms)`;
+      runStatus.textContent = result.stats.selfCheckPassed
+        ? `Verified through JPEG Q${prefs.robustProfile === 'ROBUST_Q85' ? 85 : 80} self-check (${result.stats.elapsedMs.toFixed(0)} ms)`
+        : `Done (${result.stats.protocolVersion.toUpperCase()}, ${result.stats.elapsedMs.toFixed(1)} ms)`;
     } catch (err) {
-      injectError.textContent =
+      // Preserve cover, message, and passphrase cleanly on any error (§3.6)
+      lastEmbedError =
         err instanceof Error ? err.message : 'Embedding failed unexpectedly';
+      injectError.textContent = lastEmbedError;
       injectError.classList.remove('hidden');
-      runStatus.textContent = 'Embed failed';
+      runStatus.textContent = 'Embed rejected (inputs preserved)';
     } finally {
       embedBusy = false;
-      runBtn.textContent = STRINGS.inject.runCta;
       syncInjectState();
     }
   });

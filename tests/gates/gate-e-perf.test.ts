@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { deriveVg3Keys, PRODUCTION_ARGON2_PARAMS, randomBytes } from '../../src/core/crypto/v3.ts';
+import { decodeDeepwater, embedDeepwater } from '../../src/core/deepwater/codec.ts';
 import { embedStego, embedStegoAsync } from '../../src/core/embed/index.ts';
 import { extractBitPlane, type RgbChannel } from '../../src/core/forensics/bitplane.ts';
 import { computeBaseDiff, renderAmplifiedDiff } from '../../src/core/forensics/diff.ts';
@@ -30,8 +32,9 @@ describe('GATE-E: Performance Benchmarks (20-run p50/p95 + CI jitter tolerance)'
     const message = 'Performance benchmark payload for 2048x2048 Ghost Byte latency gate.';
 
     // Warm up JIT
+    const strongBenchKey = 'amber-falcon-quartz-velvet-84';
     embedStego(cover, { mode: 'ghost', key: 'warmup', message });
-    await embedStegoAsync(cover, { mode: 'ghost', key: 'warmup', message });
+    await embedStegoAsync(cover, { mode: 'ghost', key: strongBenchKey, message });
 
     const runs = 20;
     const v1Times: number[] = [];
@@ -48,7 +51,11 @@ describe('GATE-E: Performance Benchmarks (20-run p50/p95 + CI jitter tolerance)'
     const v2Times: number[] = [];
     for (let i = 0; i < v2Runs; i++) {
       const t0 = performance.now();
-      await embedStegoAsync(cover, { mode: 'ghost', key: `bench-v2-${i}`, message });
+      await embedStegoAsync(cover, {
+        mode: 'ghost',
+        key: `${strongBenchKey}-${i}`,
+        message
+      });
       v2Times.push(performance.now() - t0);
     }
     v2Times.sort((a, b) => a - b);
@@ -97,5 +104,68 @@ describe('GATE-E: Performance Benchmarks (20-run p50/p95 + CI jitter tolerance)'
     renderAmplifiedDiff(cache, 48, scratch);
     const dt = performance.now() - t0;
     expect(dt).toBeLessThan(32 * CI_MULTIPLIER);
+  });
+
+  it('V3-DEEPWATER §11: Argon2id (64 MiB) <= 1.5s, M7 1 MP embed (excl. KDF) <= 3s, decode <= 2s', async () => {
+    const cover1Mp = makeFastBuffer(1024, 1024);
+    const pass = 'obsidian-kestrel-harbor-quartz-59';
+    const salt = randomBytes(16);
+    const msg = 'M7 Deepwater 1 MP production performance benchmark payload.';
+
+    // Warm up Argon2id WASM & DCT JIT
+    const preKeys = await deriveVg3Keys(pass, salt, PRODUCTION_ARGON2_PARAMS);
+    await embedDeepwater(cover1Mp, {
+      mode: 'deepwater',
+      key: pass,
+      message: msg,
+      robustProfile: 'ROBUST_Q80',
+      salt
+    });
+
+    const kdfTimes: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      await deriveVg3Keys(`${pass}-${i}`, salt, PRODUCTION_ARGON2_PARAMS);
+      kdfTimes.push(performance.now() - t0);
+    }
+    kdfTimes.sort((a, b) => a - b);
+    const kdfP50 = percentile(kdfTimes, 50);
+    const kdfP95 = percentile(kdfTimes, 95);
+
+    const embedTotalTimes: number[] = [];
+    let lastOut = cover1Mp;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      const res = await embedDeepwater(cover1Mp, {
+        mode: 'deepwater',
+        key: pass,
+        message: msg,
+        robustProfile: 'ROBUST_Q80',
+        salt
+      });
+      embedTotalTimes.push(performance.now() - t0);
+      lastOut = res.output;
+    }
+    embedTotalTimes.sort((a, b) => a - b);
+    const embedTotalP95 = percentile(embedTotalTimes, 95);
+    const embedExclKdfP95 = Math.max(0, embedTotalP95 - kdfP50);
+
+    const decodeTimes: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      const dec = await decodeDeepwater(lastOut, pass, { preDerivedKeys: preKeys });
+      decodeTimes.push(performance.now() - t0);
+      expect(dec.text).toBe(msg);
+    }
+    decodeTimes.sort((a, b) => a - b);
+    const decodeP95 = percentile(decodeTimes, 95);
+
+    console.info(
+      `[V3 §11 Perf] Argon2id 64MiB p95=${kdfP95.toFixed(1)}ms | M7 1MP embed total p95=${embedTotalP95.toFixed(1)}ms (excl. KDF=${embedExclKdfP95.toFixed(1)}ms, incl. Q80 self-check) | M7 1MP decode (excl. KDF) p95=${decodeP95.toFixed(1)}ms`
+    );
+
+    expect(kdfP95).toBeLessThan(1500 * CI_MULTIPLIER);
+    expect(embedExclKdfP95).toBeLessThan(3000 * CI_MULTIPLIER);
+    expect(decodeP95).toBeLessThan(2000 * CI_MULTIPLIER);
   });
 });

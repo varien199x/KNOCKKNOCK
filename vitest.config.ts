@@ -11,7 +11,15 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'json-summary'],
       include: ['src/core/**/*.ts', 'src/state/**/*.ts', 'src/workers/client.ts'],
-      exclude: ['src/core/types.ts']
+      exclude: ['src/core/types.ts'],
+      thresholds: {
+        'src/core/**/*.ts': {
+          statements: 85,
+          branches: 70,
+          functions: 90,
+          lines: 85
+        }
+      }
     }
   }
 });

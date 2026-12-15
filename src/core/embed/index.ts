@@ -12,7 +12,9 @@ import {
 } from '../constants.ts';
 import { encodeUtf8 } from '../codec/header.ts';
 import { createChaCha20SlotCursor, createVg2SaltPlacement } from '../codec/order.ts';
+import { assertStrongPassphrase } from '../crypto/passphrase.ts';
 import { encryptVg2 } from '../crypto/v2.ts';
+import { computeDeepwaterCapacity, embedDeepwater } from '../deepwater/codec.ts';
 import { createEdgeSlotCursor } from '../edges/sobel.ts';
 import { computeDeltaStats } from '../forensics/metrics.ts';
 import { flattenOpaqueRgba } from '../imageops/normalize.ts';
@@ -24,6 +26,8 @@ import {
   type EmbedOptions,
   type EmbedResult,
   type PixelBuffer,
+  type ProductProfile,
+  type ProfileCapacity,
   type ProtocolVersion
 } from '../types.ts';
 import { STRINGS } from '../../strings.ts';
@@ -40,28 +44,59 @@ function clampSlider(s: number): number {
 }
 
 /**
- * Computes maximum text payload bytes for an image of size (width x height).
- * Accounts for VG v2's 54-byte authenticated overhead (default) or VG v1's 5-byte legacy header.
+ * Computes maximum text payload bytes for an image of size (width x height)
+ * under spatial VG v2, VG v1, or robust VG v3 (M7 Deepwater).
  */
 export function computeTextCapacityBytes(
   width: number,
   height: number,
   version: ProtocolVersion = 'v2'
 ): number {
+  if (version === 'v3') {
+    return computeDeepwaterCapacity(width, height, 'ROBUST_Q80').maxPayloadBytes;
+  }
   const totalSlots = width * height * 3;
   const overhead = version === 'v2' ? VG2_OVERHEAD_BYTES : VG_HEADER_BYTES;
-  // In VG v2 keyed modes, salt reserves 43 pixels (129 slots), losing 1 trailing slot on pixel 43
   const effectiveSlots =
     version === 'v2' ? Math.max(0, totalSlots - (VG2_SALT_PIXELS * 3 - 128)) : totalSlots;
   return Math.max(0, Math.floor(effectiveSlots / 8) - overhead);
 }
 
 /**
- * Applies the deterministic cover transform for modes M1..M5 prior to payload embedding.
+ * Unified v3 capacity reporting API across all product profiles (V3-DEEPWATER §3.7).
+ */
+export function computeProfileCapacity(
+  width: number,
+  height: number,
+  profile: ProductProfile
+): ProfileCapacity {
+  if (profile === 'ROBUST_Q80' || profile === 'ROBUST_Q85') {
+    return computeDeepwaterCapacity(width, height, profile);
+  }
+  if (profile === 'ART') {
+    const suitable = width >= 8 && height >= 8;
+    return {
+      profile: 'ART',
+      maxPayloadBytes: 0,
+      suitable,
+      reason: suitable ? undefined : 'Image must be at least 8×8 pixels.'
+    };
+  }
+  const maxBytes = computeTextCapacityBytes(width, height, 'v2');
+  return {
+    profile: 'CAPACITY',
+    maxPayloadBytes: maxBytes,
+    suitable: maxBytes > 0,
+    reason: maxBytes > 0 ? undefined : 'Image is too small to carry a VG v2 payload.'
+  };
+}
+
+/**
+ * Applies the deterministic cover transform for spatial modes M1..M5 prior to payload embedding.
  */
 function applyCoverTransform(
   opaqueCover: PixelBuffer,
-  mode: Exclude<AttackMode, 'mask'>,
+  mode: Exclude<AttackMode, 'mask' | 'deepwater'>,
   key: string,
   slider: number
 ): PixelBuffer {
@@ -178,6 +213,13 @@ export function embedStego(cover: PixelBuffer, options: EmbedOptions): EmbedResu
   }
 
   const { mode, key, message = '', guest } = options;
+  if (mode === 'deepwater') {
+    throw new StegoError(
+      'UNSUPPORTED_PROTOCOL',
+      'M7 Deepwater requires async embedStegoAsync (Argon2id + WebCrypto).'
+    );
+  }
+
   const slider = options.slider ?? MODE_CATALOG[mode].sliderDefault;
   const capacityBits = cover.width * cover.height * 3;
   const capacityBytes = computeTextCapacityBytes(cover.width, cover.height, 'v1');
@@ -265,13 +307,20 @@ export function embedStego(cover: PixelBuffer, options: EmbedOptions): EmbedResu
 }
 
 /**
- * Primary async embed pipeline: defaults to authenticated VG v2 (PBKDF2-SHA256 600k +
- * HKDF-SHA256 + ChaCha20 256-bit permutation + dual AES-256-GCM), with opt-in VG v1 legacy.
+ * Primary async embed pipeline:
+ *  - mode === 'deepwater' (default v3 profile): VG v3 Argon2id + M7 transform-domain DCT/STDM + Q80 self-check
+ *  - spatial modes ('ghost'|'storm'|'edge'|'fringe'|'glitch'): VG v2 AES-256-GCM (enforces strong passphrase by default)
+ *  - mode === 'mask': M6 Double Exposure (unauthenticated art profile)
+ *  - protocolVersion === 'v1': legacy compatibility only
  */
 export async function embedStegoAsync(
   cover: PixelBuffer,
   options: EmbedOptions
 ): Promise<EmbedResult> {
+  if (options.mode === 'deepwater') {
+    return embedDeepwater(cover, options);
+  }
+
   const version: ProtocolVersion = options.protocolVersion ?? 'v2';
   if (version === 'v1' || options.mode === 'mask') {
     const res = embedStego(cover, options);
@@ -279,6 +328,10 @@ export async function embedStegoAsync(
       res.stats.protocolVersion = version;
     }
     return res;
+  }
+
+  if (!options.allowWeakPassphrase) {
+    assertStrongPassphrase(options.key);
   }
 
   const t0 = performance.now();

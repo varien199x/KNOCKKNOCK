@@ -17,7 +17,7 @@ export interface DecoderPanelHandle {
 }
 
 export function createDecoderPanel(
-  initialMode: AttackMode,
+  _initialMode: AttackMode,
   initialKey: string,
   onKeyChange: (key: string) => void
 ): DecoderPanelHandle {
@@ -36,10 +36,15 @@ export function createDecoderPanel(
   title.className = 'panel-title';
   title.textContent = STRINGS.decode.heading;
 
-  header.appendChild(title);
+  const autoChip = document.createElement('span');
+  autoChip.className = 'panel-meta';
+  autoChip.textContent = 'AUTO-DETECTS VG v3 / VG v2 / VG v1';
+
+  header.append(title, autoChip);
 
   let loadedStego: IngestedImage | null = null;
-  let selectedMode: AttackMode = initialMode;
+  // Default to unified automatic detection (V3-DEEPWATER §5.1)
+  let selectedMode: AttackMode | 'auto' = 'auto';
   let busy = false;
   let recoveredImage: PixelBuffer | null = null;
 
@@ -47,12 +52,11 @@ export function createDecoderPanel(
     id: 'decode',
     title: STRINGS.ingest.decodeDropTitle,
     hint: STRINGS.ingest.decodeDropHint,
-    ariaLabel: 'Upload stego image to decode',
+    ariaLabel: 'Upload image to decode',
     onFile: async (file) => {
       dropzone.showError(null);
       clearOutput();
       try {
-        // CRITICAL: Never downsample stego PNG on decode — preserve exact pixels!
         const ingested = await ingestImageFile(file, { downsample: false });
         loadedStego = ingested;
         dropzone.showLoaded(ingested);
@@ -66,9 +70,37 @@ export function createDecoderPanel(
     }
   });
 
-  // Mode dropdown
+  // Passphrase field (primary input alongside image — §5.1)
+  const keyField = document.createElement('div');
+  keyField.className = 'field';
+  const keyLabel = document.createElement('label');
+  keyLabel.className = 'field-label';
+  keyLabel.htmlFor = 'decode-key-input';
+  keyLabel.textContent = STRINGS.decode.keyLabel;
+
+  const keyInput = document.createElement('input');
+  keyInput.type = 'password';
+  keyInput.id = 'decode-key-input';
+  keyInput.className = 'text-input';
+  keyInput.dataset.testid = 'decode-key-input';
+  keyInput.placeholder = STRINGS.decode.keyPlaceholder;
+  keyInput.autocomplete = 'off';
+  keyInput.spellcheck = false;
+  keyInput.value = initialKey;
+  keyInput.addEventListener('input', () => onKeyChange(keyInput.value));
+  keyField.append(keyLabel, keyInput);
+
+  // Advanced manual mode override (fallback only — §5.2)
+  const advDetails = document.createElement('details');
+  advDetails.dataset.testid = 'decode-advanced-details';
+  const advSummary = document.createElement('summary');
+  advSummary.className = 'field-label';
+  advSummary.style.cursor = 'pointer';
+  advSummary.textContent = 'ADVANCED: MANUAL MODE OVERRIDE (M6 ART / DIAGNOSTICS)';
+
   const modeField = document.createElement('div');
   modeField.className = 'field';
+  modeField.style.marginTop = '0.55rem';
   const modeLabel = document.createElement('label');
   modeLabel.className = 'field-label';
   modeLabel.htmlFor = 'decode-mode-select';
@@ -79,40 +111,26 @@ export function createDecoderPanel(
   modeSelect.className = 'select-input';
   modeSelect.dataset.testid = 'decode-mode-select';
 
+  const autoOpt = document.createElement('option');
+  autoOpt.value = 'auto';
+  autoOpt.textContent = 'AUTO-DETECT (VG v3 Deepwater / VG v2 / VG v1 Legacy)';
+  autoOpt.selected = true;
+  modeSelect.appendChild(autoOpt);
+
   for (const m of ATTACK_MODES) {
     const meta = MODE_CATALOG[m];
     const opt = document.createElement('option');
     opt.value = m;
     opt.textContent = `${meta.code} · ${meta.name} (${typeof meta.bitPlane === 'number' ? `bit ${meta.bitPlane}` : meta.bitPlane})`;
-    if (m === initialMode) opt.selected = true;
     modeSelect.appendChild(opt);
   }
 
   modeSelect.addEventListener('change', () => {
-    selectedMode = modeSelect.value as AttackMode;
+    selectedMode = modeSelect.value as AttackMode | 'auto';
     syncKeyVisibility();
   });
   modeField.append(modeLabel, modeSelect);
-
-  // Key field
-  const keyField = document.createElement('div');
-  keyField.className = 'field';
-  const keyLabel = document.createElement('label');
-  keyLabel.className = 'field-label';
-  keyLabel.htmlFor = 'decode-key-input';
-  keyLabel.textContent = STRINGS.decode.keyLabel;
-
-  const keyInput = document.createElement('input');
-  keyInput.type = 'text';
-  keyInput.id = 'decode-key-input';
-  keyInput.className = 'text-input';
-  keyInput.dataset.testid = 'decode-key-input';
-  keyInput.placeholder = STRINGS.decode.keyPlaceholder;
-  keyInput.autocomplete = 'off';
-  keyInput.spellcheck = false;
-  keyInput.value = initialKey;
-  keyInput.addEventListener('input', () => onKeyChange(keyInput.value));
-  keyField.append(keyLabel, keyInput);
+  advDetails.append(advSummary, modeField);
 
   // Extract CTA
   const actionBar = document.createElement('div');
@@ -131,7 +149,7 @@ export function createDecoderPanel(
 
   actionBar.append(extractBtn, decodeStatus);
 
-  // Error area (AC-08.4) + Recovery Help diagnostic tree (AC-FM01.2)
+  // Error area + Recovery Help diagnostic tree
   const errorRow = document.createElement('div');
   errorRow.className = 'hidden';
   errorRow.style.display = 'flex';
@@ -161,22 +179,13 @@ export function createDecoderPanel(
   const recoveryTreePre = document.createElement('pre');
   recoveryTreePre.className = 'code-block';
   recoveryTreePre.textContent = [
-    'FAILURE DIAGNOSTIC TREE ("My payload did not survive"):',
-    '├─ WRONG_MODE (valid VG v2/v1 header found in a sibling mode)',
-    '│    -> Switch Attack Mode dropdown to the detected mode. Payload INTACT.',
-    '├─ PAYLOAD_TAMPERED (VG v2 header authenticated, payload GCM tag failed)',
-    '│    -> Right passphrase & mode, but pixels inside payload were modified in transit.',
-    '├─ AUTH_FAILED (VG v2) or MAGIC_MISMATCH (VG v1)',
-    '│    ├─ Passed through chat/social/screenshot/resize/grain pipeline?',
-    '│    │    -> YES: Re-encoding/transcode destroyed bit plane. Re-embed & attach as FILE.',
-    '│    └─ NO transfer hops -> Wrong passphrase or wrong mode. Retry passphrase candidates.',
-    '├─ CORRUPT_LENGTH / PAYLOAD_TRUNCATED',
-    '│    -> Header partially survived; crop, resize, or post-embed grain damaged payload.',
-    '└─ INVALID_UTF8 / WRONG_KEY (VG v1 legacy)',
-    '     -> Unauthenticated VG v1 bitstream corrupted or wrong key.',
-    '',
-    STRINGS.delivery.ruleLine,
-    STRINGS.delivery.pipelineLine
+    'RECOVERY DIAGNOSTIC TREE (V3-DEEPWATER §5.3):',
+    '├─ WRONG_MODE -> Switch manual mode to detected profile (or use AUTO-DETECT). Payload INTACT.',
+    '├─ AUTH_FAILED -> Wrong passphrase, OR image dimensions/metadata altered (crop/resize/Q<80).',
+    '├─ PAYLOAD_TAMPERED -> Passphrase & header valid, but transport damage exceeded ECC or payload tampered.',
+    '├─ MAGIC_MISMATCH -> No valid VG v3/v2/v1 marker found (wrong file, M6 art image, or destroyed LSB).',
+    '├─ CORRUPT_LENGTH / PAYLOAD_TRUNCATED -> Cropped/resized image or damaged legacy header.',
+    '└─ INVALID_UTF8 / WRONG_KEY -> Unauthenticated legacy VG v1 bitstream mismatch.'
   ].join('\n');
 
   recoveryPanel.append(recoveryDiagnosis, recoveryTreePre);
@@ -185,20 +194,20 @@ export function createDecoderPanel(
   function describeFailureBranch(code: StegoErrorCode | null): string {
     switch (code) {
       case 'WRONG_MODE':
-        return 'DIAGNOSIS [WRONG_MODE]: Payload is INTACT — select the detected mode in the Attack Mode dropdown and extract again.';
+        return 'DIAGNOSIS [WRONG_MODE]: Payload is INTACT — switch to AUTO-DETECT or the detected mode and extract again.';
       case 'PAYLOAD_TAMPERED':
-        return 'DIAGNOSIS [PAYLOAD_TAMPERED]: Passphrase and mode are CORRECT, but pixel bits inside the payload were altered in transit (tampering, filter, or partial corruption).';
+        return 'DIAGNOSIS [PAYLOAD_TAMPERED]: Passphrase and outer metadata verified, but transport damage exceeded ECC capacity or pixels were modified.';
       case 'AUTH_FAILED':
       case 'MAGIC_MISMATCH':
-        return 'DIAGNOSIS [AUTH_FAILED / MAGIC_MISMATCH]: First double-check passphrase spelling and Attack Mode. If the file passed through any chat preview, screenshot, social upload, resize, or post-embed grain, transport transcoding destroyed the bit plane.';
+        return 'DIAGNOSIS [AUTH_FAILED]: Verify passphrase spelling first. If the image was cropped, resized, screenshotted, or compressed below Q80 (or used spatial Capacity mode through JPEG), the carrier was damaged.';
       case 'CORRUPT_LENGTH':
       case 'PAYLOAD_TRUNCATED':
-        return 'DIAGNOSIS [CORRUPT_LENGTH / PAYLOAD_TRUNCATED]: The image was cropped, resized, or edited after embedding. Re-embed on the final frame and share as a lossless PNG file attachment.';
+        return 'DIAGNOSIS [PAYLOAD_TRUNCATED]: Image dimensions or header were damaged (crop/resize after embed).';
       case 'INVALID_UTF8':
       case 'WRONG_KEY':
-        return 'DIAGNOSIS [INVALID_UTF8 / WRONG_KEY]: Unauthenticated VG v1 payload failed UTF-8 validation — retry passphrase or check for bit corruption.';
+        return 'DIAGNOSIS [LEGACY VG v1]: Unauthenticated VG v1 payload failed UTF-8 validation — retry passphrase.';
       default:
-        return 'DIAGNOSIS: Verify the image is the original unmodified lossless PNG exported directly from SPECTRE//STEGO.';
+        return 'DIAGNOSIS: Verify this is the exported image and retry with AUTO-DETECT.';
     }
   }
 
@@ -235,7 +244,6 @@ export function createDecoderPanel(
 
   outputMetaRow.append(outputMeta, copyBtn, saveImgBtn);
 
-  // Strictly textContent — never innerHTML (XSS mitigation §9)
   const plaintextPre = document.createElement('pre');
   plaintextPre.className = 'decode-plaintext hidden';
   plaintextPre.dataset.testid = 'decode-plaintext';
@@ -262,7 +270,7 @@ export function createDecoderPanel(
         copyBtn.textContent = STRINGS.decode.copyCta;
       }, 1400);
     } catch {
-      // Fallback copy unavailable in restricted context
+      // Clipboard unavailable
     }
   });
 
@@ -317,17 +325,25 @@ export function createDecoderPanel(
 
       if (res.kind === 'text') {
         lastRecoveredText = res.text;
-        const authBadge = res.authenticated
-          ? 'VG v2 AUTHENTICATED (AES-256-GCM)'
-          : 'VG v1 LEGACY (UNAUTHENTICATED)';
-        outputMeta.textContent = `RECOVERED ${res.byteLength.toLocaleString('en-US')} B · ${MODE_CATALOG[res.mode].name} · ${authBadge} · ${res.elapsedMs.toFixed(1)} ms`;
+        const authBadge =
+          res.protocolVersion === 'v3'
+            ? `VG v3 AUTHENTICATED (Argon2id + AES-256-GCM · ${res.robustProfile ?? 'ROBUST_Q80'})`
+            : res.authenticated
+              ? 'VG v2 AUTHENTICATED (AES-256-GCM)'
+              : 'VG v1 LEGACY (UNAUTHENTICATED OBFUSCATION)';
+        const eccNote =
+          res.correctedSymbols && res.correctedSymbols > 0
+            ? ` · Recovered after correcting ${res.correctedSymbols} damaged symbol${res.correctedSymbols === 1 ? '' : 's'}`
+            : '';
+        outputMeta.textContent = `RECOVERED ${res.byteLength.toLocaleString('en-US')} B · ${MODE_CATALOG[res.mode].name} · ${authBadge}${eccNote} · ${res.elapsedMs.toFixed(1)} ms`;
         plaintextPre.textContent = res.text;
         plaintextPre.classList.remove('hidden');
         copyBtn.classList.remove('hidden');
         decodeStatus.textContent = `Extracted ${res.byteLength} bytes (${authBadge}).`;
       } else {
         recoveredImage = res.image;
-        outputMeta.textContent = `RECOVERED BURIED IMAGE ${res.image.width}×${res.image.height} (LEVELS STRETCHED 0–192 → 0–255) IN ${res.elapsedMs.toFixed(1)} ms`;
+        // Never display an authenticated badge for M6 Art profile (§2.3, §4.4)
+        outputMeta.textContent = `RECOVERED BURIED ART IMAGE ${res.image.width}×${res.image.height} (UNAUTHENTICATED 2-BPP QUANTIZED) · ${res.elapsedMs.toFixed(1)} ms`;
         buriedCanvas.width = res.image.width;
         buriedCanvas.height = res.image.height;
         const ctx = buriedCanvas.getContext('2d', { colorSpace: 'srgb' });
@@ -349,13 +365,13 @@ export function createDecoderPanel(
         );
         buriedStage.classList.remove('hidden');
         saveImgBtn.classList.remove('hidden');
-        decodeStatus.textContent = 'Buried image extracted.';
+        decodeStatus.textContent = 'Buried art image extracted.';
       }
       flashSuccess();
     } catch (err) {
       const code: StegoErrorCode | null = err instanceof StegoError ? err.code : null;
       errorBox.textContent =
-        err instanceof Error ? err.message : STRINGS.decode.errCorruptLength;
+        err instanceof Error ? err.message : STRINGS.decode.errAuthFailed;
       errorRow.classList.remove('hidden');
       errorBox.classList.remove('hidden');
       recoveryDiagnosis.textContent = describeFailureBranch(code);
@@ -369,18 +385,15 @@ export function createDecoderPanel(
   });
 
   syncKeyVisibility();
-  panel.append(header, dropzone.element, modeField, keyField, actionBar, errorRow, outputBox);
+  panel.append(header, dropzone.element, keyField, advDetails, actionBar, errorRow, outputBox);
   wrapper.appendChild(panel);
 
   return {
     element: wrapper,
-    syncPrefs(mode: AttackMode, key: string): void {
-      selectedMode = mode;
-      modeSelect.value = mode;
+    syncPrefs(_mode: AttackMode, key: string): void {
       if (keyInput.value !== key) {
         keyInput.value = key;
       }
-      syncKeyVisibility();
     }
   };
 }
