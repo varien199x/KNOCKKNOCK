@@ -101,6 +101,54 @@ const MUTANTS: MutantSpec[] = [
     file: 'src/core/codec/order.ts',
     target: 'currentPixelBase = valJ * 4;',
     replacement: 'currentPixelBase = valJ * 3;'
+  },
+  {
+    id: 'passphrase-min-length',
+    file: 'src/core/crypto/passphrase.ts',
+    target: 'if (chars.length < MIN_PASSPHRASE_LENGTH) {',
+    replacement: 'if (chars.length < 2) {'
+  },
+  {
+    id: 'passphrase-entropy-guard',
+    file: 'src/core/crypto/passphrase.ts',
+    target: 'if (estimatedBits < MIN_PASSPHRASE_ENTROPY_BITS) {',
+    replacement: 'if (estimatedBits < 4) {'
+  },
+  {
+    id: 'vg3-hkdf-info-salt',
+    file: 'src/core/crypto/v3.ts',
+    target: 'salt: new Uint8Array(salt),',
+    replacement: 'salt: new Uint8Array(16),'
+  },
+  {
+    id: 'vg3-outer-meta-version',
+    file: 'src/core/crypto/v3.ts',
+    target: 'raw[2] = VG_VERSION_3;',
+    replacement: 'raw[2] = 0x09;'
+  },
+  {
+    id: 'dct-luma-coeff',
+    file: 'src/core/deepwater/dct.ts',
+    target: 'y[p] = 0.299 * r + 0.587 * g + 0.114 * b;',
+    replacement: 'y[p] = 0.5 * r + 0.25 * g + 0.25 * b;'
+  },
+  {
+    id: 'rs-syndrome-check',
+    file: 'src/core/deepwater/reed-solomon.ts',
+    target: 'if (synd[i] !== 0) return false;',
+    replacement: 'if (synd[i] === 0xff) return false;'
+  },
+  {
+    id: 'qim-quantize-bit1',
+    file: 'src/core/deepwater/codec.ts',
+    target: 'return twoDelta * Math.round((p - delta) / twoDelta) + delta;',
+    replacement: 'return twoDelta * Math.round(p / twoDelta);'
+  },
+  {
+    id: 'selfcheck-quant-bypass',
+    file: 'src/core/deepwater/selfcheck.ts',
+    target: 'coeffs[i] = Math.round(coeffs[i] / q) * q;',
+    replacement: 'coeffs[i] = coeffs[i] * 0;'
   }
 ];
 
@@ -112,6 +160,7 @@ function runFastTests(): boolean {
       'run',
       'tests/core/protocol.test.ts',
       'tests/core/vg2-crypto.test.ts',
+      'tests/core/vg3-deepwater.test.ts',
       'tests/gates/gate-c-scanner.test.ts',
       'tests/gates/gate-d-edge-stability.test.ts',
       'tests/gates/gate-g-fuzz.test.ts',

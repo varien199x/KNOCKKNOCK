@@ -2,6 +2,24 @@ export const VG_MAGIC_0 = 0x56; // 'V'
 export const VG_MAGIC_1 = 0x47; // 'G'
 export const VG_VERSION_1 = 1;
 export const VG_VERSION_2 = 2;
+export const VG_VERSION_3 = 3;
+
+// VG v3 / M7 Deepwater constants (V3-DEEPWATER §3 & §4)
+export const VG3_OUTER_META_BYTES = 46; // [4 magic/ver, 1 profile, 1 kdf/tier, 16 salt, 12 hdrNonce, 12 msgNonce]
+export const VG3_OUTER_META_RS_PARITY = 64; // RS(110, 46): corrects up to 32 byte errors / 64 erasures
+export const VG3_OUTER_META_CODEWORD_BYTES = VG3_OUTER_META_BYTES + VG3_OUTER_META_RS_PARITY; // 110 bytes
+export const VG3_INNER_HEADER_PLAIN_BYTES = 6; // [0x56, 0x47, 0x03, L2, L1, L0]
+export const VG3_INNER_HEADER_ENC_BYTES = VG3_INNER_HEADER_PLAIN_BYTES + 16; // 22 bytes
+export const VG3_INNER_HEADER_RS_PARITY = 32; // RS(54, 22): corrects up to 16 byte errors / 32 erasures
+export const VG3_INNER_HEADER_CODEWORD_BYTES =
+  VG3_INNER_HEADER_ENC_BYTES + VG3_INNER_HEADER_RS_PARITY; // 54 bytes
+export const VG3_HKDF_INFO = 'spectre-stego-vg3-keys-v1';
+export const VG3_META_SCATTER_SEED = 'vg3:meta';
+export const VG3_ARGON2_MEMORY_KIB = 65536; // 64 MiB
+export const VG3_ARGON2_ITERATIONS = 3;
+export const VG3_ARGON2_PARALLELISM = 1;
+export const VG3_ARGON2_HASH_LEN = 32;
+export const VG3_KDF_ID_ARGON2ID_64M_T3 = 1;
 
 // VG v1 legacy wire constants
 export const VG_HEADER_BYTES = 5;

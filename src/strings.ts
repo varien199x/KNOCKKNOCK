@@ -3,27 +3,28 @@ import type { AttackMode } from './core/types.ts';
 export const STRINGS = {
   app: {
     brand: 'SPECTRE//STEGO',
-    version: 'VG v2.0',
+    version: 'VG v3.0 · DEEPWATER',
     tagline:
-      'Upload an image, pick an attack style, walk away with a new picture carrying authenticated secrets nobody can see.',
+      'Local encrypted steganography with M7 Deepwater transform-domain embedding — tested through JPEG quality 80, 4:2:0 chroma subsampling.',
     tabs: {
-      inject: 'INJECT',
+      inject: 'EMBED',
       decode: 'DECODE',
       manual: 'FIELD MANUAL'
     }
   },
   ingest: {
-    coverHeading: '01 / COVER CARRIER',
+    coverHeading: '01 / COVER IMAGE',
     coverDropTitle: 'DROP COVER IMAGE OR BROWSE',
     coverDropHint:
       'PNG, JPEG, WebP, AVIF up to 30 MB. Downsampled locally to <= 1400 px; alpha flattened to opaque sRGB.',
     alphaFlattenedNote:
       'Alpha channel flattened to opaque sRGB on ingest (transparency is discarded and never carries payload bits).',
-    guestHeading: 'HIDDEN GUEST IMAGE (2 BPP)',
+    guestHeading: 'HIDDEN GUEST IMAGE (2 BPP ART LAYER)',
     guestDropTitle: 'DROP BURIED IMAGE OR BROWSE',
-    guestDropHint: 'Center-cropped if larger than cover; stretched on decode.',
-    decodeDropTitle: 'DROP STEGO PNG OR BROWSE',
-    decodeDropHint: 'Lossless PNG required for reliable bit-plane extraction.',
+    guestDropHint: 'Unauthenticated 2-bpp quantized art layer; stretched on decode.',
+    decodeDropTitle: 'DROP IMAGE TO DECODE OR BROWSE',
+    decodeDropHint:
+      'Auto-detects VG v3 (M7 Deepwater PNG/JPEG Q80), VG v2 (lossless PNG), and VG v1 legacy.',
     errUnsupportedType:
       'Unsupported file format — upload a browser-decodable PNG, JPEG, WebP, or AVIF image.',
     errTooLarge:
@@ -33,22 +34,23 @@ export const STRINGS = {
     errTooManyPixels: 'Image exceeds the 40 MP safety ceiling — resize before loading.'
   },
   inject: {
-    styleHeading: '02 / ATTACK STYLE',
-    payloadHeading: '03 / PAYLOAD & KEY',
+    styleHeading: '02 / EMBEDDING PROFILE',
+    payloadHeading: '03 / PAYLOAD & ENCRYPTION PASSPHRASE',
     messageLabel: 'SECRET PAYLOAD (UTF-8)',
-    messagePlaceholder: 'Enter coordinates, keys, manifesto, or multi-script UTF-8 text...',
-    keyLabel: 'MASKING PASSPHRASE',
-    keyPlaceholder: 'Shared passphrase (PBKDF2-SHA256 600k + AES-256-GCM in VG v2)',
+    messagePlaceholder: 'Enter coordinates, notes, or multi-script UTF-8 text...',
+    keyLabel: 'ENCRYPTION PASSPHRASE',
+    keyPlaceholder: 'Minimum 12 characters / >= 48 bits entropy — or click GENERATE',
     rememberKeyLabel: 'Remember passphrase in localStorage (readable by browser extensions)',
     keyHint:
-      'Keys are never recoverable. Passphrases stay in volatile RAM unless you opt in above. Messages and images are never stored.',
-    protocolLabel: 'PROTOCOL VERSION',
-    runCta: 'RUN ATTACK ▸',
-    runningCta: 'DERIVING KEY & EMBEDDING...',
+      'Mandatory strong passphrase enforced by core & UI. Keys are never recoverable and stay in volatile RAM unless opted in above.',
+    protocolLabel: 'COMPATIBILITY PROTOCOL',
+    runCta: 'EMBED ENCRYPTED PAYLOAD ▸',
+    runningCta: 'DERIVING ARGON2ID & VERIFYING JPEG Q80...',
+    runningSpatialCta: 'DERIVING KEY & EMBEDDING...',
     missingGuestError: 'Pick a hidden image first',
     emptyMessageError: 'Enter a payload message first',
     maskModeTextHint:
-      'Double Exposure embeds a second image, not text. Switch to M1–M5 for text payloads.',
+      'Double Exposure is an unauthenticated 2-bpp art profile for images, not encrypted text.',
     oversizeError: (neededBits: number, capacityBits: number): string =>
       `Payload (${neededBits.toLocaleString('en-US')} bits) exceeds capacity (${capacityBits.toLocaleString('en-US')} bits) — shorten the message or use a larger image`
   },
@@ -66,56 +68,56 @@ export const STRINGS = {
     exportCta: 'EXPORT LOSSLESS PNG',
     opsecFilenameLabel: 'Cover-story filename (IMG_xxxx.png — hides mode & timestamp)',
     jpegWarning:
-      'PNG / lossless WebP / GIF-safe export only. JPEG recompression or lossy messaging apps (SMS, WhatsApp standard, X/Twitter re-encode) will destroy LSB-class payloads. Share as lossless PNG (e.g., Discord file upload, Signal original, Drive, email attachment).'
+      'Robust M7 Deepwater is tested through JPEG quality 80, 4:2:0 chroma subsampling (original file attachments still recommended). Spatial Capacity modes (VG v2) require pixel-identical lossless PNG delivery.'
   },
   delivery: {
-    heading: 'DELIVERY RULES — THE LAST-PIXEL RULE',
+    heading: 'TRANSPORT & DELIVERY GUIDANCE',
     ruleLine:
-      'THE LAST-PIXEL RULE: The stego image must be the FINAL artifact. Nothing may modify a single pixel after embedding.',
+      'THE LAST-PIXEL RULE: Perform all cropping, resizing, grading, and grain BEFORE embedding. Embed is always the final step before export.',
     pipelineLine:
-      'edit -> grade -> grain -> crop -> resize -> FINAL FRAME -> EMBED -> export PNG -> attach as FILE (EMBED IS ALWAYS LAST)',
+      'edit -> grade -> grain -> crop -> resize -> FINAL FRAME -> EMBED -> export PNG -> share original file',
     grainTip:
-      'Apply film grain BEFORE embedding so the payload rides inside the grain texture — post-embed grain destroys LSBs.',
+      'M7 Deepwater is tested through JPEG Q80 4:2:0 (and two Q85 passes), but cropping or resizing still breaks block alignment. Prefer original file attachments whenever available.',
     safeChannels:
-      'SAFE (attach as FILE): Discord file upload, email attachment, cloud link (Drive/Dropbox/S3), AirDrop, Signal original/file.',
+      'ROBUST M7 (VG v3): Tested through JPEG Q80 4:2:0 and original file attachments (Discord file, email, Drive, AirDrop).',
     unsafeChannels:
-      'UNSAFE (destroys payload): inline chat image previews, screenshots, social feeds (X/IG/WhatsApp standard), "Save Image" from chat clients, or any crop/resize/filter after embed.'
+      'UNSUPPORTED / DESTRUCTIVE: Cropping, resizing, screenshots, heavy recompression below Q80; Capacity LSB modes require pixel-identical PNG.'
   },
   decode: {
-    heading: 'PAYLOAD RECOVERY',
-    modeLabel: 'ATTACK MODE USED',
-    keyLabel: 'DECODING PASSPHRASE',
-    keyPlaceholder: 'Enter the exact passphrase used during injection',
+    heading: 'UNIFIED PAYLOAD RECOVERY',
+    modeLabel: 'MANUAL MODE OVERRIDE (ADVANCED)',
+    keyLabel: 'ENCRYPTION PASSPHRASE',
+    keyPlaceholder: 'Enter the encryption passphrase used during embedding',
     extractCta: 'EXTRACT ◂',
-    extractingCta: 'DERIVING KEY & EXTRACTING...',
+    extractingCta: 'DETECTING FORMAT & DERIVING KEY...',
     copyCta: 'COPY PLAINTEXT',
     copiedCta: 'COPIED',
     downloadBuriedCta: 'SAVE BURIED PNG',
     recoveryHelpCta: 'RECOVERY HELP ▸',
     recoveryHelpCloseCta: 'HIDE RECOVERY HELP ▾',
     errAuthFailed:
-      'Authentication failed — wrong passphrase, wrong mode, or corrupted header (was this saved as JPEG?)',
+      'Authentication failed — wrong passphrase, wrong mode, or unsupported transport damage (crop/resize/heavy recompression)',
     errPayloadTampered:
-      'Integrity check failed (GCM tag mismatch) — header authenticated, but payload bytes were tampered with or corrupted in transit',
-    errMagicMismatch: 'Magic mismatch — wrong mode or key',
+      'Integrity check failed (AES-256-GCM tag mismatch) — unrecoverable payload damage or tampering in transit',
+    errMagicMismatch:
+      'Magic mismatch — no valid VG v3 / v2 / v1 payload detected (wrong mode, wrong passphrase, or destroyed transport)',
     errCorruptLength: 'Corrupt length field — declared length is zero or exceeds 5 MB protocol cap',
     errPayloadTruncated:
-      'Payload truncated — image has fewer channel bits than declared payload length',
+      'Payload truncated — image has fewer slots/blocks than declared payload length',
     errInvalidUtf8:
-      'Decrypted payload is not valid UTF-8 — bitstream corrupted or unauthenticated key mismatch',
+      'Decrypted payload is not valid UTF-8 — bitstream corrupted or unauthenticated legacy key mismatch',
     errWrongMode: (detectedName: string, selectedName: string): string =>
       `Wrong mode — valid payload detected in ${detectedName}, not ${selectedName}`,
     errWrongKeyUtf8:
-      'Wrong key (invalid UTF-8) — VG v1 Edge Camo header matched, but keystream failed UTF-8 validation',
-    errWorkerTimeout:
-      'Worker timed out after 30 s — terminated and recovered cleanly'
+      'Wrong key (invalid UTF-8) — legacy VG v1 Edge Camo header matched, but keystream failed UTF-8 validation',
+    errWorkerTimeout: 'Worker timed out after 30 s — terminated and recovered cleanly'
   },
   threatModel: {
-    title: 'HONEST THREAT MODEL & PRIVACY',
+    title: 'FOUR-PROPERTY THREAT MODEL & ZERO-NETWORK PRIVACY',
     privacyLine:
-      '100% client-side execution. Zero backend, zero uploads, zero content telemetry. Passphrases stay in volatile RAM by default (localStorage persistence is opt-in and readable by browser extensions).',
+      '100% local execution with self-hosted assets and CSP connect-src none. Passphrases remain in volatile RAM unless you opt in to localStorage.',
     securityLine:
-      'VG v2 protects confidentiality and integrity with per-message 128-bit CSPRNG salt, PBKDF2-HMAC-SHA256 (600,000 iterations), HKDF-SHA-256, 256-bit RFC 8439 ChaCha20 channel permutation, and dual AES-256-GCM (encrypted header + payload, zero plaintext magic/length oracle). Steganographic undetectability remains best-effort: M4 Spectral Fringe leaves plane 0 intact, but bit-0 modes remain detectable by statistical RS/chi-square analysis, and JPEG re-encoding destroys LSB payloads. VG v1 legacy mode is unauthenticated obfuscation only.'
+      'Confidentiality: Argon2id (64 MiB, t=3, p=1) + HKDF-SHA-256 + AES-256-GCM with mandatory strong passphrases. Integrity: dual AES-256-GCM tags bound to outer metadata & dimensions. Robustness: M7 Deepwater is tested through independent MozJPEG/libjpeg Q80 4:2:0 (no crop/resize claim). Stealth: visually subtle and robust to listed transforms; statistical detectability depends on image content and occupancy (never claimed undetectable).'
   },
   exportFilename: (mode: AttackMode, now: Date = new Date()): string => {
     const pad = (n: number): string => String(n).padStart(2, '0');

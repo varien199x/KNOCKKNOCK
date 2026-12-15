@@ -1,12 +1,23 @@
-# SPECTRE//STEGO (`KNOCKKNOCK`)
+# SPECTRE//STEGO (`KNOCKKNOCK`) — v3.0.0 DEEPWATER
 
 [![Try Live in Browser](https://img.shields.io/badge/Try%20Live%20in%20Browser-GitHub%20Pages-38e89e?style=for-the-badge)](https://varien199x.github.io/KNOCKKNOCK/)
-[![Protocol](https://img.shields.io/badge/Protocol-VG%20v2%20AES--256--GCM-11151b?style=for-the-badge)](docs/protocol.md)
+[![Protocol v3](https://img.shields.io/badge/Protocol-VG%20v3%20Argon2id%20%2B%20M7%20DCT-11151b?style=for-the-badge)](docs/protocol-v3.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
-> Upload an image, pick an attack style, walk away with a new picture carrying authenticated secrets nobody can see.
+> Embed an encrypted payload into a photograph locally in your browser — tested through JPEG quality 80, 4:2:0 chroma subsampling — and decode automatically across VG v3, VG v2, and VG v1.
 
-**SPECTRE//STEGO** is a zero-backend, 100% client-side authenticated steganographic payload injector, forensic analyzer, and recovery suite implementing the normative **VG v2** cryptographic protocol (with automatic backward-compatible **VG v1** decoding). Everything runs locally in your browser using Canvas 2D, WebCrypto, and Web Workers — no images, passphrases, or payloads ever leave your device.
+**SPECTRE//STEGO** is a zero-backend, self-hosted, 100% client-side steganographic suite running locally via WebAssembly (**Argon2id 64 MiB**), WebCrypto (**HKDF-SHA-256** + dual **AES-256-GCM**), Canvas 2D, and Web Workers under a strict `connect-src 'none'` Content Security Policy. No images, passphrases, or payloads ever leave your device.
+
+---
+
+## Purpose-Driven Profiles
+
+| Profile | Mechanism | Tested Transport | Cryptographic Protection |
+| --- | --- | --- | --- |
+| **Robust — M7 Deepwater (Default)** | Luma-only 8×8 DCT mid-frequency AC STDM pairs + GF(256) Reed–Solomon + interleaving + closed-loop self-check | **Tested through JPEG quality 80, 4:2:0 chroma subsampling** (and 2× Q85) via independent MozJPEG & `libjpeg-turbo` | Mandatory strong passphrase -> **Argon2id (`64 MiB`, `t=3`, `p=1`)** -> HKDF-SHA-256 -> ChaCha20 + dual AES-256-GCM (`VG v3`) |
+| **Capacity — Spatial (`M1–M5`, Advanced)** | Bit-plane 0 (`M1/M2/M3/M5`) or bit-plane 2 (`M4`) spatial replacement | **Lossless pixel-identical PNG only** (no JPEG, resize, or crop) | Mandatory strong passphrase -> `PBKDF2-HMAC-SHA256` (600k) -> HKDF-SHA-256 -> ChaCha20 + dual AES-256-GCM (`VG v2`) |
+| **Art — Double Exposure (`M6`)** | Quantized 2-bpp buried visual image layer (`0..192 -> 0..255` stretch) | Lossless PNG | **Unauthenticated art feature** — no passphrase, not covert secrecy |
+| **Unified Auto-Decode** | Automatic version/profile negotiation (`VG v3 -> VG v2 -> VG v1`) | Drop any image + passphrase (no mode guessing required) | Strict separation; never silently downgrades on `AUTH_FAILED` |
 
 ---
 
@@ -14,14 +25,14 @@
 
 ### Output Lab — Bit-Plane 0 Noise Reveal & Forensic Amplified Diff
 
-| Bit-Plane 0 Reveal (70 KB VG v2 payload @ 52.58 dB PSNR) | Forensic Amplified Diff (Red = Darkened, Green = Brightened) |
+| Bit-Plane 0 Reveal (Spatial VG v2 @ 52.58 dB PSNR) | Forensic Amplified Diff (Red = Darkened, Green = Brightened) |
 | --- | --- |
 | ![Bit-Plane 0 reveal showing high-entropy VG v2 ciphertext in LSB plane](docs/assets/bitplane-moneyshot.png) | ![Forensic amplified diff view showing signed RGB channel deltas](docs/assets/forensic-diff.png) |
 
 <details>
-<summary>Full Desktop Dark UI & 360px Mobile Responsive Views</summary>
+<summary>Desktop Dark UI & 360px Mobile Responsive Views</summary>
 
-| Desktop Dark (Spectral Fringe + VG v2) | 360px Mobile Viewport |
+| Desktop Dark UI | 360px Mobile Viewport |
 | --- | --- |
 | ![Full desktop dark UI](docs/assets/hero-dark.png) | ![360px responsive mobile UI](docs/assets/mobile-360.png) |
 
@@ -29,76 +40,39 @@
 
 ---
 
-## Cryptographic & Steganographic Architecture
+## Four Separate Security Properties (Honest Threat Model)
 
-### VG v2 Authenticated Envelope (Default)
-- **Per-Message 128-bit Salt:** Fresh CSPRNG salt (`crypto.getRandomValues`) on every embed eliminates fixed-keystream many-time-pad reuse.
-- **Hardened KDF:** `PBKDF2-HMAC-SHA256` at **600,000 iterations** (OWASP 2024+ baseline) -> `HKDF-SHA-256` deriving independent 256-bit subkeys (`orderKey`, `headerKey`, `payloadKey`) and 96-bit nonces.
-- **256-bit Channel Permutation:** Pure-TypeScript RFC 8439 **ChaCha20** forward Fisher-Yates shuffle over all non-salt pixels (verified against the official RFC 8439 §2.3.2 test vector).
-- **Zero Plaintext Magic or Length Oracle:** Both the magic version bytes (`0x56 0x47 0x02`) and uint24 payload length `L` are encrypted & authenticated inside a 22-byte `AES-256-GCM` inner header (`AAD = salt`).
-- **Authenticated Integrity & Tamper Separation:** Payload ciphertext is encrypted with `AES-256-GCM` (`AAD = salt || innerHeader`). Flipping even 1 bit in transit produces `PAYLOAD_TAMPERED`, strictly distinguished from `AUTH_FAILED`, `WRONG_MODE`, `PAYLOAD_TRUNCATED`, `CORRUPT_LENGTH`, and `INVALID_UTF8`.
-- **OPSEC Export & Memory Hygiene:** Export defaults to innocent camera-style filenames (`IMG_xxxx.png`) so mode and timestamp aren't leaked (opt-out toggle restores `spectre_{mode}_{yyyymmdd_hhmmss}.png`). Passphrases remain strictly in volatile RAM by default (`localStorage` persistence is opt-in and explicitly warns about browser extension access).
+Success in one property never implies success in another:
 
-### Six Attack Styles (M1–M6)
+1. **Confidentiality:** VG v3 requires a strong passphrase (`>= 12` chars, `>= 48` bits estimated entropy, rejecting blank/common/sequential strings in both UI and core APIs) fed into locally bundled WASM **Argon2id (`64 MiB`, `t=3`, `p=1`)** -> `HKDF-SHA-256` -> 256-bit RFC 8439 ChaCha20 block permutation + dual `AES-256-GCM` with fresh per-message 128-bit salt and 96-bit nonces.
+2. **Integrity:** Dual 128-bit `AES-256-GCM` tags bind VG v3 outer metadata (`version`, `profile`, `kdfId`, `tier`, `salt`, `headerNonce`, `payloadNonce`), image dimensions (`W || H`), and decrypted inner header (`L`) as associated data. Tampering or wrong passphrases fail with typed errors (`AUTH_FAILED` / `PAYLOAD_TAMPERED`); M7 Deepwater never silently falls back to spatial LSB.
+3. **Robustness (M7 Deepwater only):** Every M7 embed runs a deterministic pure-TypeScript ISO/IEC 10918-1 JPEG 4:2:0 closed-loop self-check inside the browser worker before enabling export, and CI verifies survival against independent native **MozJPEG** (`Q95`, `Q90`, `Q85`, `Q80`, `2× Q85`) and **`libjpeg-turbo`** (`Q80`) across 10 content classes plus an independent Python reference decoder (`scripts/independent_v3_decoder.py`). **Not supported in v3.0:** arbitrary cropping, resizing, rotation, post-embed grain/blur, or heavy recompression below Q80. Prefer original file attachments when sending images.
+4. **Stealth (Measured, Not Overstated):** Visually subtle and robust to the listed transforms; **statistical detectability depends on image content and occupancy**. Our own CI steganalysis suite (`src/core/forensics/steganalysis.ts`) measures plane-0/1/2 PoV chi-square, spatial RS asymmetry, and M7 DCT periodicity — all targeted detectors separate embedded test images cleanly (`AUC = 1.000` at test fill rates). Do not rely on steganographic stealth against forensic steganalysis.
 
-| Mode | Bit Plane | Cover Transform | Posture |
-| --- | --- | --- | --- |
-| **M1 · Ghost Byte** | `0` | Identity | Invisible (`> 50 dB` PSNR, `> 0.995` SSIM); detectable by plane-0 histograms at high fill |
-| **M2 · Adversarial Storm** | `0` | Key-seeded per-pixel noise wash (1–14) | Whole-frame plane-0 scramble resembles adversarial perturbation |
-| **M3 · Edge Camo** | `0` | Quantized integer Sobel bucket ranking (`width = 8`) | Concentrates payload into top 35% edges; 100% cover→stego rank-stable without original |
-| **M4 · Spectral Fringe** | `2` | Horizontal chromatic R/B split (1–14 px) | Leaves bit-plane 0 untouched; defeats naive plane-0 LSB scanners |
-| **M5 · Datamosh Veil** | `0` | Key-seeded horizontal band shifts + RGB channel rotations | Aesthetic glitch camouflage |
-| **M6 · Double Exposure** | `1–0` | 2 bpp buried second image (`0..192 → 0..255` stretch) | Full visual shadow layer |
-
-### Protocol & Security Docs
-- Normative **VG v2** & **VG v1** wire specification (including pinned forward Fisher-Yates pseudocode & worked 4-pixel vector): [docs/protocol.md](docs/protocol.md)
-- Known Limitations & Failure Mode Register (FM-01..07, EQ-01..11, live closure status): [docs/limitations.md](docs/limitations.md)
-- Honest threat model, extension exposure notes, and vulnerability reporting: [SECURITY.md](SECURITY.md)
+### Protocol & Engineering Specifications
+- Normative **VG v3 / M7 Deepwater** protocol spec: [docs/protocol-v3.md](docs/protocol-v3.md)
+- Normative **VG v2 & VG v1** spatial wire specification: [docs/protocol.md](docs/protocol.md)
+- v3.0.0 release-blocking engineering spec: [docs/V3-DEEPWATER.md](docs/V3-DEEPWATER.md)
+- Known Limitations & Failure Mode Register: [docs/limitations.md](docs/limitations.md)
+- Security policy & vulnerability disclosure: [SECURITY.md](SECURITY.md)
 - Release history: [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
-## Operational Doctrine — The Last-Pixel Rule
+## Measured Verification Evidence (v3.0.0)
 
-```text
-THE LAST-PIXEL RULE: The stego image must be the FINAL artifact.
-Nothing may modify a single pixel after embedding.
+| Check | Measured Result | Implementation |
+| --- | --- | --- |
+| **Independent MozJPEG Q95–Q80 + 2× Q85 (10 content classes)** | **100% exact decode** (`photo-natural`, `low-light`, `flat-smooth`, `random-noise`, `screenshot-ui`, `text-lineart`, `pre-jpeg`, `alpha-grayscale`, `high-texture`, `unusual-aspect`) + 32 B / 512 B / 4 KiB cells on 1024² | `tests/gates/gate-v3-transport.test.ts` |
+| **Independent Python Cross-Validation** | Deterministic VG v3 vectors decode byte-identically in Python (`PIL` + `numpy` + `cryptography`) after MozJPEG Q80 4:2:0 | `scripts/independent_v3_decoder.py` & `tests/core/vg3-deepwater.test.ts` |
+| **Production KDF & M7 1 MP Performance (V3 §11)** | Argon2id 64 MiB `p95 = 121.7 ms` (<= 1.5 s); M7 1 MP embed w/ Q80 self-check excl. KDF `p95 = 244.5 ms` (<= 3 s); M7 1 MP decode excl. KDF `p95 = 6.5 ms` (<= 2 s) | `tests/gates/gate-e-perf.test.ts` |
+| **Honest Steganalysis Suite (V3 §10)** | `Ghost-Plane0 AUC = 1.000`, `Fringe-Plane2 AUC = 1.000`, `Ghost-RS AUC = 1.000`, `M7-DCT AUC = 1.000` (proves detectors work & prevents overclaiming) | `tests/gates/gate-v3-steganalysis.test.ts` |
+| **Property-Based Round-Trips (GATE-A)** | 10,000 randomized VG v1 + VG v2 + 250 KB on 1400² stress + M6 (dynamic seed, replayable via `GATE_A_SEED`) | `tests/gates/gate-a-roundtrip.test.ts` |
+| **Core Coverage & Mutation Score** | `src/core/deepwater` `95.97%` statements / `100%` functions; **22/22 (`100%`)** core mutants killed (`>= 65%` gate) | `vitest.config.ts` & `scripts/mutation-test.ts` |
+| **Production Bundle & Zero-Network CSP** | **`101.50 KB` gzipped** (`29.0%` of 350 KB budget, Argon2id WASM included); `0` external network requests & `0` CSP violations verified in Playwright | `scripts/check-bundle-size.ts` & `tests/e2e/spectre.e2e.spec.ts` |
+| **Browser E2E & Accessibility (GATE-F, H)** | M7 Deepwater -> PNG export -> native MozJPEG Q80 -> fresh-context auto-decode; 0 critical/serious axe-core violations (Dark & Light); 0 horizontal overflow @ 360px | `tests/e2e/spectre.e2e.spec.ts` |
 
-Pipeline order (normative):
-  edit -> grade -> grain -> crop -> resize -> FINAL FRAME -> EMBED -> export PNG -> attach as FILE
-  EMBED IS ALWAYS LAST.
-```
-
-Apply film grain **before** embedding so the payload rides inside the grain texture. Post-embed grain, crop, resize, screenshots, or inline chat uploads destroy bit-plane payloads. Always share as a **file attachment** (Discord file upload, email attachment, cloud link, AirDrop, Signal original).
-
-<details>
-<summary>Failure Diagnostic Decision Tree ("My payload didn't survive")</summary>
-
-```text
-Extraction failed?
-├─ WRONG_MODE (probe found valid VG v2/v1 header under a sibling mode)
-│    -> Switch to detected mode. Payload INTACT.
-├─ PAYLOAD_TAMPERED (VG v2 header authenticated, payload GCM tag failed)
-│    -> Right passphrase & mode, but pixels inside payload were modified in transit.
-├─ AUTH_FAILED (VG v2) or MAGIC_MISMATCH (VG v1)
-│    ├─ File passed through chat/social/screenshot/edit pipeline?
-│    │    -> YES: Re-encoding/transcode destroyed bit plane. Re-embed & attach as FILE.
-│    └─ NO transfer hops -> Wrong passphrase or wrong mode.
-├─ CORRUPT_LENGTH / PAYLOAD_TRUNCATED
-│    -> Crop, resize, or post-embed grain damaged payload.
-└─ INVALID_UTF8 / WRONG_KEY (VG v1 legacy)
-     -> Unauthenticated VG v1 payload corrupted or wrong passphrase.
-```
-
-</details>
-
----
-
-## Honest Threat Model
-
-- **What VG v2 defends against:** unauthorized decryption, passphrase brute-forcing (600k PBKDF2-SHA256 + 256-bit keyspace), many-time-pad crib dragging (per-message 128-bit salt), plaintext magic/length oracles, in-transit bit tampering (dual AES-256-GCM), casual visual observation, and naive plane-0 LSB scanners (via M4 Spectral Fringe).
-- **What it does NOT defend against:** statistical steganalysis (RS-analysis / chi-square on bit-0 modes at high fill ratios), lossy transport (JPEG / social-media recompression destroys spatial-domain LSB payloads), or compromised browser extensions if you opt in to `localStorage` key persistence.
-- **No key recovery:** Forgotten passphrases are permanently unrecoverable.
+> **Corpus scope note:** CI runs our deterministic 10-class corpus (`tests/helpers/corpus.ts`) on every PR/push so builds remain self-contained and reproducible without downloading multi-gigabyte external datasets; large external photographic corpora (e.g., BOSSBase/DIV2K, 1,000+ photos per cell) can be wired directly into the same `gate-v3-transport.test.ts` harness.
 
 ---
 
@@ -108,32 +82,23 @@ Fast verification requires **no Playwright browser download**:
 
 ```bash
 npm install
-npm run verify:light   # Typecheck + ESLint + all Vitest unit/property/fuzz/golden gates (~4 s)
-npm run test:coverage  # V8 statement/branch/function coverage report
-npm run bench          # Uninstrumented 20-run p50/p95 performance harness (Gate E)
-npm run test:mutation  # Executable src/core/ mutation testing gate (>= 65% required)
+npm run verify:light   # Typecheck + ESLint + all 12 Vitest unit/transport/steganalysis/golden gates
+npm run test:coverage  # V8 coverage report with enforced src/core/** thresholds
+npm run bench          # Uninstrumented performance benchmarks (Gate E + V3 §11 Argon2id & M7 1 MP)
+npm run test:mutation  # Executable 22-mutant src/core/ mutation gate (>= 65% required)
 ```
 
-Full browser E2E & WCAG 2.1 AA accessibility verification (requires Chromium via `npx playwright install chromium`):
+Full browser E2E, MozJPEG round-trip, zero-network CSP, and WCAG 2.1 AA accessibility checks:
 
 ```bash
-npm run build          # Strict TypeScript check + Vite production bundle (~40 KB gzipped)
-npm run check:bundle   # Enforced <= 350 KB gzipped bundle size budget (EQ-05)
-npm run test:e2e       # Playwright E2E export byte-equality + axe-core Dark/Light + 360px (Gates F, H)
+npm run build          # Strict TypeScript check + Vite production bundle (~101.5 KB gzipped)
+npm run check:bundle   # Enforced <= 350 KB gzipped bundle size budget
+npm run test:e2e       # Playwright E2E + MozJPEG Q80 auto-decode + axe-core Dark/Light + 360px
 npm run test:all       # Full pipeline (verify:light + build + test:e2e)
 ```
 
-### Executable Acceptance Gates
+Independent Python reference decoder (requires `pip install pillow numpy cryptography`):
 
-| Gate | Scope | Implementation |
-| --- | --- | --- |
-| **GATE-A** | 10,000 randomized property round-trips (dynamic seed, replayable via `GATE_A_SEED`) + VG v2 property suite + 250 KB on 1400² stress + M6 | `tests/gates/gate-a-roundtrip.test.ts` |
-| **GATE-B** | Visual invisibility on 200-image corpus (mean PSNR > 50 dB, mean SSIM > 0.995) | `tests/gates/gate-b-invisibility.test.ts` |
-| **GATE-C** | Plane-0 PoV Chi-Square scanner resistance (M4 natural > 90%, M1 embedded > 90%) | `tests/gates/gate-c-scanner.test.ts` |
-| **GATE-D** | M3 Edge Camo rank stability across 200 covers (recomputed strictly from stego, 100% pass) | `tests/gates/gate-d-edge-stability.test.ts` |
-| **GATE-E** | 20-run p50/p95 benchmarks (2048² VG v1 & VG v2 600k KDF, 12 bit-planes @ 1400², cached Diff) | `tests/gates/gate-e-perf.test.ts` |
-| **GATE-F** | Live browser PNG export byte-identical pixel round-trip + OPSEC filename + fresh-context VG v2 decode | `tests/e2e/spectre.e2e.spec.ts` |
-| **GATE-G** | Malicious & corrupted bitstream fuzzing + non-overlapping error taxonomy + 40 MP allocation guard | `tests/gates/gate-g-fuzz.test.ts` |
-| **GATE-H** | WCAG 2.1 AA axe-core zero critical/serious violations (Dark & Light) + keyboard flow + 360px | `tests/e2e/spectre.e2e.spec.ts` |
-| **GATE-I** | Canonical golden vector SHA-256 verification (`fixtures/parrot.png`, key `nightcity-2077`) | `tests/gates/gate-i-golden.test.ts` |
-| **VG v2 + E3** | RFC 8439 ChaCha20 test vector, salt uniqueness, GCM tamper separation, OPSEC storage, 30 s worker watchdog | `tests/core/vg2-crypto.test.ts` |
+```bash
+python scripts/independent_v3_decoder.py <stego.jpg|stego.png> "<passphrase>"
+```

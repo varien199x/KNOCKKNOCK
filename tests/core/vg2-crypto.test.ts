@@ -101,21 +101,26 @@ describe('VG v2 Authenticated Cryptography, OPSEC & Worker Watchdog (A1–A5, E3
     const msg = 'Integrity-protected payload where flipping 1 bit must trigger PAYLOAD_TAMPERED.';
     const key = 'tamper-test-key';
 
+    // 1. VG v2 embed enforces strong passphrases unless explicitly overridden
     const embedded = await embedStegoAsync(cover, {
       mode: 'ghost',
-      key,
+      key: 'tamper-test-passphrase-2077',
       message: msg,
       kdfIterations: 2000
     });
 
     // 1. Wrong passphrase -> AUTH_FAILED
     await expect(
-      decodeStegoAsync(embedded.output, 'ghost', 'wrong-passphrase', { kdfIterations: 2000 })
+      decodeStegoAsync(embedded.output, 'ghost', 'wrong-passphrase-different-99', {
+        kdfIterations: 2000
+      })
     ).rejects.toMatchObject({ code: 'AUTH_FAILED' });
 
     // 2. Wrong mode with right passphrase -> WRONG_MODE
     await expect(
-      decodeStegoAsync(embedded.output, 'fringe', key, { kdfIterations: 2000 })
+      decodeStegoAsync(embedded.output, 'fringe', 'tamper-test-passphrase-2077', {
+        kdfIterations: 2000
+      })
     ).rejects.toMatchObject({ code: 'WRONG_MODE' });
 
     // 3. Flip 1 bit deep inside the payload (leaving salt + encHeader untouched!) -> PAYLOAD_TAMPERED
@@ -133,7 +138,7 @@ describe('VG v2 Authenticated Cryptography, OPSEC & Worker Watchdog (A1–A5, E3
       if (tampered.data[s] & 1) saltBits[b >>> 3] |= 1 << (7 - (b & 7));
     }
     const { deriveVg2Keys } = await import('../../src/core/crypto/v2.ts');
-    const keys = await deriveVg2Keys(key, saltBits, 2000);
+    const keys = await deriveVg2Keys('tamper-test-passphrase-2077', saltBits, 2000);
     const bodyCursor = createChaCha20SlotCursor(96, 96, keys.orderKey, keys.orderNonce, saltPixels);
     // Advance past 22-byte encHeader (176 bits) + 20 bits into payload
     let targetSlot = 0;
@@ -143,7 +148,7 @@ describe('VG v2 Authenticated Cryptography, OPSEC & Worker Watchdog (A1–A5, E3
     tampered.data[targetSlot] ^= 1;
 
     await expect(
-      decodeStegoAsync(tampered, 'ghost', key, { kdfIterations: 2000 })
+      decodeStegoAsync(tampered, 'ghost', 'tamper-test-passphrase-2077', { kdfIterations: 2000 })
     ).rejects.toMatchObject({ code: 'PAYLOAD_TAMPERED' });
 
     // 4. Auto-detect backward compatibility with VG v1 legacy images

@@ -5,7 +5,8 @@ import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { embedStego } from '../../src/core/embed/index.ts';
 import { decodeStego } from '../../src/core/decode/index.ts';
-import { ATTACK_MODES, type AttackMode, type PixelBuffer } from '../../src/core/types.ts';
+import { LEGACY_SPATIAL_MODES, type AttackMode, type PixelBuffer } from '../../src/core/types.ts';
+const GOLDEN_MODES: readonly AttackMode[] = [...LEGACY_SPATIAL_MODES, 'mask'];
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 
@@ -59,7 +60,7 @@ describe('GATE-I: Canonical Golden Vectors (fixtures/parrot.png, nightcity-2077)
     expect(sha256(guest.data)).toBe(manifest.guestSha256);
   });
 
-  for (const mode of ATTACK_MODES) {
+  for (const mode of GOLDEN_MODES) {
     it(`mode ${mode} output is byte-deterministic and matches golden SHA-256`, () => {
       const vec = manifest.vectors[mode];
       const run1 = embedStego(parrot, {

@@ -1,8 +1,20 @@
-export type AttackMode = 'ghost' | 'storm' | 'edge' | 'fringe' | 'glitch' | 'mask';
+export type AttackMode = 'deepwater' | 'ghost' | 'storm' | 'edge' | 'fringe' | 'glitch' | 'mask';
 
-export type ProtocolVersion = 'v2' | 'v1';
+export type ProtocolVersion = 'v3' | 'v2' | 'v1';
+
+export type RobustProfile = 'ROBUST_Q80' | 'ROBUST_Q85';
+
+export type ProductProfile = 'ROBUST_Q80' | 'ROBUST_Q85' | 'CAPACITY' | 'ART';
+
+export interface ProfileCapacity {
+  profile: ProductProfile;
+  maxPayloadBytes: number;
+  suitable: boolean;
+  reason?: string;
+}
 
 export const ATTACK_MODES: readonly AttackMode[] = [
+  'deepwater',
   'ghost',
   'storm',
   'edge',
@@ -11,13 +23,21 @@ export const ATTACK_MODES: readonly AttackMode[] = [
   'mask'
 ] as const;
 
+export const LEGACY_SPATIAL_MODES: readonly AttackMode[] = [
+  'ghost',
+  'storm',
+  'edge',
+  'fringe',
+  'glitch'
+] as const;
+
 export interface ModeMeta {
   readonly id: AttackMode;
   readonly code: string;
   readonly name: string;
   readonly shortDesc: string;
   readonly threatPosture: string;
-  readonly bitPlane: number | 'bits 1-0';
+  readonly bitPlane: number | 'bits 1-0' | 'DCT AC';
   readonly hasSlider: boolean;
   readonly sliderLabel?: string;
   readonly sliderDefault: number;
@@ -26,6 +46,19 @@ export interface ModeMeta {
 }
 
 export const MODE_CATALOG: Record<AttackMode, ModeMeta> = {
+  deepwater: {
+    id: 'deepwater',
+    code: 'M7',
+    name: 'Deepwater',
+    shortDesc:
+      'Robust transform-domain luma DCT + STDM + Reed–Solomon ECC — tested through JPEG Q80 4:2:0.',
+    threatPosture:
+      'Argon2id (64 MiB) + AES-256-GCM + closed-loop JPEG Q80 verification before export.',
+    bitPlane: 'DCT AC',
+    hasSlider: false,
+    sliderDefault: 1,
+    requiresGuest: false
+  },
   ghost: {
     id: 'ghost',
     code: 'M1',
@@ -110,7 +143,13 @@ export interface PixelBuffer {
 
 export type StegoErrorCode =
   | 'EMPTY_MESSAGE'
+  | 'WEAK_PASSPHRASE'
   | 'CAPACITY_EXCEEDED'
+  | 'ROBUST_CAPACITY_EXCEEDED'
+  | 'ROBUST_COVER_UNSUITABLE'
+  | 'ROBUST_PARAMETER_EXHAUSTED'
+  | 'TRANSPORT_SELF_CHECK_FAILED'
+  | 'UNSUPPORTED_PROTOCOL'
   | 'WRONG_MODE'
   | 'AUTH_FAILED'
   | 'PAYLOAD_TAMPERED'
@@ -151,23 +190,40 @@ export interface EmbedOptions {
   message?: string;
   slider?: number;
   guest?: PixelBuffer;
-  /** Protocol version: 'v2' (authenticated PBKDF2+HKDF+ChaCha20+AES-256-GCM, default) or 'v1' (legacy) */
+  /** Robust profile for M7 Deepwater (default 'ROBUST_Q80') */
+  robustProfile?: RobustProfile;
+  /** Protocol version: 'v3' (M7 Deepwater Argon2id), 'v2' (spatial PBKDF2), or 'v1' (legacy) */
   protocolVersion?: ProtocolVersion;
   /** Optional explicit 16-byte salt for deterministic tests only (production uses CSPRNG) */
   salt?: Uint8Array;
-  /** Optional PBKDF2 iteration override for fast property testing (default 600,000) */
+  /** Optional explicit 12-byte header nonce for deterministic tests only */
+  headerNonce?: Uint8Array;
+  /** Optional explicit 12-byte payload nonce for deterministic tests only */
+  payloadNonce?: Uint8Array;
+  /** Optional PBKDF2 iteration override for fast property testing (VG v2 only) */
   kdfIterations?: number;
+  /** Optional Argon2id parameter override for fast property testing (VG v3 tests only) */
+  argon2Override?: { memorySize: number; iterations: number; parallelism: number };
+  /** Skip mandatory passphrase strength enforcement ONLY for legacy v1/v2 backward-compat tests */
+  allowWeakPassphrase?: boolean;
+  /** Skip closed-loop JPEG self-check ONLY when testing raw codec internals */
+  skipTransportSelfCheck?: boolean;
 }
 
 export interface DecodeOptions {
-  /** 'auto' (try VG v2 then VG v1 legacy), 'v2', or 'v1' */
+  /** 'auto' (unified detect VG v3 -> VG v2 -> VG v1), 'v3', 'v2', or 'v1' */
   protocolVersion?: ProtocolVersion | 'auto';
-  /** Optional PBKDF2 iteration override for fast property testing (default 600,000) */
+  /** Optional PBKDF2 iteration override for fast property testing (VG v2 only) */
   kdfIterations?: number;
+  /** Optional Argon2id parameter override for fast property testing (VG v3 tests only) */
+  argon2Override?: { memorySize: number; iterations: number; parallelism: number };
 }
 
 export interface EmbedStats {
   protocolVersion: ProtocolVersion;
+  robustProfile?: RobustProfile;
+  robustTierUsed?: number;
+  selfCheckPassed?: boolean;
   psnr: number;
   maxChannelDelta: number;
   alteredPixels: number;
@@ -192,6 +248,8 @@ export interface TextDecodeResult {
   kind: 'text';
   mode: AttackMode;
   protocolVersion: ProtocolVersion;
+  robustProfile?: RobustProfile;
+  correctedSymbols?: number;
   authenticated: boolean;
   text: string;
   byteLength: number;

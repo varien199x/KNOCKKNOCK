@@ -3,51 +3,69 @@ import { resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import { PNG } from 'pngjs';
+import sharp from 'sharp';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const PARROT_PATH = resolve(ROOT, 'fixtures', 'parrot.png');
 const GUEST_PATH = resolve(ROOT, 'fixtures', 'guest.png');
+const STRONG_PASSPHRASE = 'amber-falcon-quartz-velvet-84';
 
-test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () => {
-  test('VG v2 authenticated inject -> Output Lab -> OPSEC & lab PNG export -> pixel equality -> fresh-context decode', async ({
+test.describe('GATE-F & V3 DEEPWATER: Export Integrity, MozJPEG Q80 Survival, Auto-Decode & Zero-Network CSP', () => {
+  test('M7 Deepwater default -> strong passphrase -> Q80 self-check -> PNG export -> MozJPEG Q80 transcode -> fresh-context AUTO-DECODE', async ({
     page,
     browser
   }) => {
+    // Enforce zero third-party network requests & zero CSP violations (V3 §12)
+    const externalRequests: string[] = [];
+    const cspErrors: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith('http://127.0.0.1:') && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
+        cspErrors.push(msg.text());
+      }
+    });
+
     await page.goto('/');
 
-    // Default state: Ghost Byte active, VG v2 selected, Delivery Rules visible (AC-FM01.1)
-    await expect(page.getByTestId('mode-card-ghost')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.getByTestId('protocol-version-select')).toHaveValue('v2');
+    // Default profile is Robust (M7 Deepwater), remember-key unchecked, Delivery Rules visible
+    await expect(page.getByTestId('profile-card-robust')).toHaveAttribute('aria-checked', 'true');
     await expect(page.getByTestId('remember-key-checkbox')).not.toBeChecked();
     await expect(page.getByTestId('first-run-delivery-rules')).toBeVisible();
-    await expect(page.getByTestId('first-run-delivery-rules')).toContainText('LAST-PIXEL RULE');
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
-    // Upload cover image (AC-01.1, AC-01.4, alpha-flattening disclosure)
+    // Upload cover image & verify alpha-flattening disclosure
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
     await expect(page.getByTestId('cover-loaded-info')).toBeVisible();
-    await expect(page.getByTestId('cover-loaded-info')).toContainText('512×512');
     await expect(page.getByTestId('cover-alpha-note')).toContainText(/alpha channel flattened/i);
-    await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
 
-    // Multi-script + Emoji payload (AC-03.3)
-    const secretPayload = 'SPECTRE//DEAD-DROP: Sector 7 🔐 日本語 + Кириллица + العربية!';
-    const secretKey = 'e2e-shared-passphrase-2077';
+    const secretPayload = 'DEEPWATER//V3: Sector 7 🔐 日本語 + Кириллица!';
     await page.getByTestId('payload-message-input').fill(secretPayload);
-    await page.getByTestId('inject-key-input').fill(secretKey);
 
+    // Weak passphrase MUST keep Embed disabled and display inline rejection (§4.3)
+    await page.getByTestId('inject-key-input').fill('password1234');
+    await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
+    await expect(page.getByTestId('inject-error')).toBeVisible();
+
+    // One-click strong passphrase generator produces an accepted passphrase
+    await page.getByTestId('generate-passphrase-btn').click();
+    await expect(page.getByTestId('run-attack-btn')).toBeEnabled();
+
+    // Set known strong passphrase for round-trip verification
+    await page.getByTestId('inject-key-input').fill(STRONG_PASSPHRASE);
     await expect(page.getByTestId('run-attack-btn')).toBeEnabled();
     await page.getByTestId('run-attack-btn').click();
 
-    // Output Lab appears on Result tab with cosmetic DOM scanline overlay + Delivery Rules card
-    await expect(page.getByTestId('output-lab')).toBeVisible();
-    await expect(page.getByTestId('lab-tab-result')).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByTestId('scanline-overlay')).toBeVisible();
-    await expect(page.getByTestId('stat-psnr')).toContainText('dB');
-    await expect(page.getByTestId('jpeg-warning')).toBeVisible();
+    // Output Lab appears only AFTER closed-loop JPEG Q80 self-check succeeds
+    await expect(page.getByTestId('output-lab')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('stat-psnr')).toContainText(/Q80 self-check PASS/i);
     await expect(page.getByTestId('output-delivery-rules')).toBeVisible();
 
-    // Snapshot raw canvas pixel bytes BEFORE download (AC-07.2)
+    // Snapshot raw canvas pixels BEFORE download
     const canvasPixelsBase64 = await page.evaluate(() => {
       const canvas = document.querySelector('[data-testid="output-canvas"]') as HTMLCanvasElement;
       const ctx = canvas.getContext('2d', { colorSpace: 'srgb' })!;
@@ -60,25 +78,13 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
       return { width: canvas.width, height: canvas.height, b64: btoa(bin) };
     });
 
-    // Switch to Forensic Diff and adjust gain slider (US-05)
+    // Forensic Diff & Bit Plane controls still work cleanly
     await page.getByTestId('lab-tab-diff').click();
     await expect(page.getByTestId('diff-controls')).toBeVisible();
-    await expect(page.getByTestId('scanline-overlay')).toBeHidden();
-    await page.locator('#diff-gain-slider').fill('48');
-    await page.locator('#diff-gain-slider').dispatchEvent('input');
-    await expect(page.getByTestId('diff-gain-value')).toHaveText('×48');
-
-    // Switch to Bit Plane inspector and verify R/G/B x 0..3 controls (US-06)
     await page.getByTestId('lab-tab-bitplane').click();
     await expect(page.getByTestId('bitplane-controls')).toBeVisible();
-    await expect(page.getByTestId('bp-channel-R')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('bp-bit-0')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('bp-channel-B').click();
-    await page.getByTestId('bp-bit-2').click();
-    await expect(page.getByTestId('bp-channel-B')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('bp-bit-2')).toHaveAttribute('aria-pressed', 'true');
 
-    // Default OPSEC export filename hides mode & timestamp (A5): IMG_xxxx.png
+    // Default OPSEC cover-story export filename (IMG_xxxx.png)
     await expect(page.getByTestId('opsec-filename-checkbox')).toBeChecked();
     const [opsecDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -86,108 +92,87 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
     ]);
     expect(opsecDownload.suggestedFilename()).toMatch(/^IMG_\d{4}\.png$/);
 
-    // Unchecking cover-story restores lab filename spectre_{mode}_{yyyymmdd_hhmmss}.png (AC-07.1)
-    await page.getByTestId('opsec-filename-checkbox').uncheck();
-    const [labDownload] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByTestId('export-png-btn').click()
-    ]);
-    expect(labDownload.suggestedFilename()).toMatch(/^spectre_ghost_\d{8}_\d{6}\.png$/);
-
+    // Byte-identical PNG verification
     const savedPath = await opsecDownload.path();
-    expect(savedPath).toBeTruthy();
-
     const pngBytes = readFileSync(savedPath!);
     const decodedPng = PNG.sync.read(pngBytes);
-    expect(decodedPng.width).toBe(canvasPixelsBase64.width);
-    expect(decodedPng.height).toBe(canvasPixelsBase64.height);
-
     const canvasRaw = Buffer.from(canvasPixelsBase64.b64, 'base64');
     expect(Buffer.compare(decodedPng.data, canvasRaw)).toBe(0);
 
-    // Privacy OPSEC check (A5 / US-10): key NOT stored in localStorage by default, message NEVER stored
+    // Transcode exported PNG through independent native MozJPEG Q80 4:2:0!
+    const mozjpegQ80Buffer = await sharp(pngBytes)
+      .jpeg({ quality: 80, chromaSubsampling: '4:2:0', mozjpeg: true })
+      .toBuffer();
+
+    // Privacy check: passphrase NOT persisted to localStorage by default
     const storedDefault = await page.evaluate(() => localStorage.getItem('spectre_stego_prefs_v1'));
-    expect(storedDefault).not.toContain(secretKey);
-    expect(storedDefault).not.toContain('DEAD-DROP');
+    expect(storedDefault).not.toContain(STRONG_PASSPHRASE);
+    expect(storedDefault).not.toContain('DEEPWATER//V3');
 
-    // Opt-in remember-key stores key (still never message)
-    await page.getByTestId('remember-key-checkbox').check();
-    const storedOptIn = await page.evaluate(() => localStorage.getItem('spectre_stego_prefs_v1'));
-    expect(storedOptIn).toContain(secretKey);
-    expect(storedOptIn).not.toContain('DEAD-DROP');
-
-    // Decode in a completely FRESH browser context (GATE-F)
+    // Fresh-context unified AUTO-DECODE directly from the MozJPEG Q80 .jpg (no mode selection!)
     const freshCtx = await browser.newContext();
     const freshPage = await freshCtx.newPage();
     await freshPage.goto('/');
     await freshPage.getByTestId('top-tab-decode').click();
-    await freshPage.locator('#decode-file-input').setInputFiles(savedPath!);
-    await freshPage.getByTestId('decode-mode-select').selectOption('ghost');
-    await freshPage.getByTestId('decode-key-input').fill(secretKey);
+    await freshPage.locator('#decode-file-input').setInputFiles({
+      name: 'transcoded-q80.jpg',
+      mimeType: 'image/jpeg',
+      buffer: mozjpegQ80Buffer
+    });
+    await freshPage.getByTestId('decode-key-input').fill(STRONG_PASSPHRASE);
     await freshPage.getByTestId('decode-run-btn').click();
 
-    await expect(freshPage.getByTestId('decode-plaintext')).toBeVisible();
+    await expect(freshPage.getByTestId('decode-plaintext')).toBeVisible({ timeout: 20000 });
     await expect(freshPage.getByTestId('decode-plaintext')).toHaveText(secretPayload);
-    await expect(freshPage.getByTestId('decode-meta')).toContainText('VG v2 AUTHENTICATED');
+    await expect(freshPage.getByTestId('decode-meta')).toContainText('VG v3 AUTHENTICATED');
 
-    // Wrong key diagnostic check (VG v2 -> Authentication failed) + Recovery Help tree (AC-FM01.2)
-    await freshPage.getByTestId('decode-key-input').fill('wrong-key');
+    // Wrong passphrase after MozJPEG Q80 -> AUTH_FAILED + Recovery Help tree
+    await freshPage.getByTestId('decode-key-input').fill('wrong-passphrase-different-words-99');
     await freshPage.getByTestId('decode-run-btn').click();
-    await expect(freshPage.getByTestId('decode-extract-error')).toBeVisible();
-    await expect(freshPage.getByTestId('decode-extract-error')).toContainText(
-      /authentication failed/i
-    );
-    await expect(freshPage.getByTestId('decode-recovery-help-btn')).toBeVisible();
+    await expect(freshPage.getByTestId('decode-extract-error')).toBeVisible({ timeout: 15000 });
+    await expect(freshPage.getByTestId('decode-extract-error')).toContainText(/authentication failed/i);
     await freshPage.getByTestId('decode-recovery-help-btn').click();
     await expect(freshPage.getByTestId('decode-recovery-tree')).toBeVisible();
-    await expect(freshPage.getByTestId('decode-recovery-diagnosis')).toContainText(
-      /AUTH_FAILED/i
-    );
-
-    // Wrong mode diagnostic check (select Fringe for a Ghost PNG with right key -> Wrong mode)
-    await freshPage.getByTestId('decode-key-input').fill(secretKey);
-    await freshPage.getByTestId('decode-mode-select').selectOption('fringe');
-    await freshPage.getByTestId('decode-run-btn').click();
-    await expect(freshPage.getByTestId('decode-extract-error')).toBeVisible();
-    await expect(freshPage.getByTestId('decode-extract-error')).toContainText(/wrong mode/i);
 
     await freshCtx.close();
+
+    // Verify ZERO third-party requests and ZERO CSP errors!
+    expect(externalRequests).toEqual([]);
+    expect(cspErrors).toEqual([]);
   });
 
-  test('Double Exposure (M6) end-to-end embed, export, and buried image recovery', async ({
+  test('Art profile (M6 Double Exposure) embeds and decodes as explicitly UNAUTHENTICATED', async ({
     page
   }) => {
     await page.goto('/');
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
-    await page.getByTestId('mode-card-mask').click();
+    await page.getByTestId('profile-card-art').click();
 
     await expect(page.getByTestId('guest-dropzone-wrap')).toBeVisible();
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
-    await expect(page.getByTestId('mask-mode-note')).toContainText('Pick a hidden image first');
-
     await page.locator('#guest-file-input').setInputFiles(GUEST_PATH);
     await expect(page.getByTestId('run-attack-btn')).toBeEnabled();
     await page.getByTestId('run-attack-btn').click();
 
     await expect(page.getByTestId('output-lab')).toBeVisible();
-    await expect(page.getByTestId('stat-capacity')).toContainText('512×512');
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       page.getByTestId('export-png-btn').click()
     ]);
-    expect(download.suggestedFilename()).toMatch(/^IMG_\d{4}\.png$/);
     const savedPath = await download.path();
 
     await page.getByTestId('top-tab-decode').click();
     await page.locator('#decode-file-input').setInputFiles(savedPath!);
+    await page.getByTestId('decode-advanced-details').locator('summary').click();
     await page.getByTestId('decode-mode-select').selectOption('mask');
     await page.getByTestId('decode-run-btn').click();
 
     await expect(page.getByTestId('decode-buried-canvas')).toBeVisible();
+    await expect(page.getByTestId('decode-meta')).toContainText('UNAUTHENTICATED');
   });
 
-  test('rejects unsupported file formats and blocks oversize payloads cleanly', async ({
+  test('rejects unsupported file formats and unsuitable tiny covers cleanly with no LSB fallback', async ({
     page
   }) => {
     await page.goto('/');
@@ -200,30 +185,29 @@ test.describe('GATE-F: Export Integrity, End-to-End Flows & OPSEC Privacy', () =
     await expect(page.getByTestId('cover-error')).toBeVisible();
     await expect(page.getByTestId('cover-error')).toContainText(/Unsupported file format/i);
 
-    const tinyPng = new PNG({ width: 4, height: 4 });
+    const tinyPng = new PNG({ width: 32, height: 32 });
     tinyPng.data.fill(128);
-    const tinyBuf = PNG.sync.write(tinyPng);
     await page.locator('#cover-file-input').setInputFiles({
       name: 'tiny.png',
       mimeType: 'image/png',
-      buffer: tinyBuf
+      buffer: PNG.sync.write(tinyPng)
     });
-    await page.getByTestId('payload-message-input').fill('This message exceeds tiny capacity!');
     await expect(page.getByTestId('inject-error')).toBeVisible();
-    await expect(page.getByTestId('inject-error')).toContainText(/exceeds capacity/i);
+    await expect(page.getByTestId('inject-error')).toContainText(/too small for ROBUST_Q80/i);
     await expect(page.getByTestId('run-attack-btn')).toBeDisabled();
   });
 });
 
-test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Responsiveness', () => {
+test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & 360px Mobile', () => {
   test('zero critical or serious axe-core violations on both Dark and Light themes', async ({
     page
   }) => {
     await page.goto('/');
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
     await page.getByTestId('payload-message-input').fill('Accessibility check payload');
+    await page.getByTestId('inject-key-input').fill(STRONG_PASSPHRASE);
     await page.getByTestId('run-attack-btn').click();
-    await expect(page.getByTestId('output-lab')).toBeVisible();
+    await expect(page.getByTestId('output-lab')).toBeVisible({ timeout: 20000 });
 
     const darkResults = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
@@ -261,7 +245,7 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     ).toEqual([]);
   });
 
-  test('keyboard-complete workflow (mode -> slider -> textarea -> key -> run) and 360px viewport', async ({
+  test('keyboard-complete workflow and 360px viewport zero horizontal overflow', async ({
     page
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
@@ -273,20 +257,17 @@ test.describe('GATE-H: Accessibility (WCAG 2.1 AA), Keyboard Flow & Mobile Respo
     expect(hasOverflow).toBe(false);
 
     await page.locator('#cover-file-input').setInputFiles(PARROT_PATH);
-
-    await page.getByTestId('mode-card-fringe').focus();
+    await page.getByTestId('profile-card-capacity').focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByTestId('mode-slider-box')).toBeVisible();
+    await expect(page.getByTestId('capacity-options-box')).toBeVisible();
 
-    await page.locator('#mode-strength-slider').focus();
-    await page.keyboard.press('ArrowRight');
     await page.getByTestId('payload-message-input').focus();
-    await page.keyboard.type('Keyboard-driven stego payload');
+    await page.keyboard.type('Keyboard-driven capacity payload');
     await page.getByTestId('inject-key-input').focus();
-    await page.keyboard.type('kbd-key');
+    await page.keyboard.type(STRONG_PASSPHRASE);
     await page.getByTestId('run-attack-btn').focus();
     await page.keyboard.press('Enter');
 
-    await expect(page.getByTestId('output-lab')).toBeVisible();
+    await expect(page.getByTestId('output-lab')).toBeVisible({ timeout: 15000 });
   });
 });

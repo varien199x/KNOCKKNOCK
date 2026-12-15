@@ -4,6 +4,7 @@ import {
   type AttackMode,
   type EmbedStats,
   type ProtocolVersion,
+  type RobustProfile,
   type StegoErrorCode,
   type StegoErrorDetails
 } from '../core/types.ts';
@@ -17,6 +18,7 @@ export interface EmbedWorkerRequest {
   key: string;
   message?: string;
   slider?: number;
+  robustProfile?: RobustProfile;
   protocolVersion?: ProtocolVersion;
   guestWidth?: number;
   guestHeight?: number;
@@ -64,6 +66,7 @@ self.onmessage = async (event: MessageEvent<EmbedWorkerRequest>): Promise<void> 
       key: req.key,
       message: req.message,
       slider: req.slider,
+      robustProfile: req.robustProfile,
       protocolVersion: req.protocolVersion,
       guest
     });
