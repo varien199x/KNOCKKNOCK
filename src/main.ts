@@ -166,7 +166,7 @@ function mountApp(): void {
   const coverDropzone = createDropzone({
     id: 'cover',
     title: 'Drop a photo here',
-    hint: 'PNG, JPEG, WebP or AVIF, up to 30 MB. Resized on this device to 1400 px at most.',
+    hint: 'PNG, JPEG, WebP, AVIF or HEIC, up to 30 MB. Resized on this device to 1400 px at most.',
     ariaLabel: 'Upload cover image',
     showAlphaNote: true,
     onFile: async (file) => {

@@ -16,7 +16,7 @@ export const STRINGS = {
     coverHeading: '01 / COVER IMAGE',
     coverDropTitle: 'DROP COVER IMAGE OR BROWSE',
     coverDropHint:
-      'PNG, JPEG, WebP, AVIF up to 30 MB. Downsampled locally to <= 1400 px; alpha flattened to opaque sRGB.',
+      'PNG, JPEG, WebP, AVIF, or HEIC up to 30 MB. Downsampled locally to <= 1400 px; alpha flattened to opaque sRGB.',
     alphaFlattenedNote:
       'Alpha channel flattened to opaque sRGB on ingest (transparency is discarded and never carries payload bits).',
     guestHeading: 'HIDDEN GUEST IMAGE (2 BPP ART LAYER)',
@@ -26,7 +26,7 @@ export const STRINGS = {
     decodeDropHint:
       'Auto-detects VG v3 (M7 Deepwater PNG/JPEG Q80), VG v2 (lossless PNG), and VG v1 legacy.',
     errUnsupportedType:
-      'Unsupported file format — upload a browser-decodable PNG, JPEG, WebP, or AVIF image.',
+      'Unsupported file format — upload a PNG, JPEG, WebP, AVIF, or HEIC image.',
     errTooLarge:
       'File exceeds 30 MB limit — resize or compress the source image before uploading.',
     errDecodeFailed:
