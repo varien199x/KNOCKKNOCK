@@ -7,6 +7,7 @@ import sharp from 'sharp';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const PARROT_PATH = resolve(ROOT, 'fixtures', 'parrot.png');
+const PARROT_HEIC_PATH = resolve(ROOT, 'fixtures', 'parrot.heic');
 const GUEST_PATH = resolve(ROOT, 'fixtures', 'guest.png');
 const STRONG_PASSPHRASE = 'amber-falcon-quartz-velvet-84';
 
@@ -169,6 +170,61 @@ test.describe('GATE-F & V3 DEEPWATER: Export Integrity, MozJPEG Q80 Survival, Au
 
     await expect(page.getByTestId('decode-buried-canvas')).toBeVisible();
     await expect(page.getByTestId('decode-meta')).toContainText('UNAUTHENTICATED');
+  });
+
+  test('HEIC (.heic) iPhone cover decodes locally under strict CSP, renders preview, embeds M7 Deepwater, and auto-decodes', async ({
+    page
+  }) => {
+    const externalRequests: string[] = [];
+    const cspErrors: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      if (!url.startsWith('http://127.0.0.1:') && !url.startsWith('blob:') && !url.startsWith('data:')) {
+        externalRequests.push(url);
+      }
+    });
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /content security policy/i.test(msg.text())) {
+        cspErrors.push(msg.text());
+      }
+    });
+
+    await page.goto('/');
+    await page.locator('#cover-file-input').setInputFiles(PARROT_HEIC_PATH);
+
+    await expect(page.getByTestId('cover-loaded-info')).toBeVisible({ timeout: 20000 });
+    await expect(page.getByTestId('cover-loaded-info')).toContainText('parrot.heic');
+    await expect(page.getByTestId('cover-loaded-info')).toContainText('512 × 512');
+
+    // Verify rendered preview thumbnail actually decoded (naturalWidth > 0 even in Chrome/Firefox)
+    const previewDims = await page.evaluate(() => {
+      const img = document.querySelector('[data-testid="inject-workspace"] .shot img') as HTMLImageElement | null;
+      return img ? { complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight } : null;
+    });
+    expect(previewDims?.naturalWidth).toBe(512);
+    expect(previewDims?.naturalHeight).toBe(512);
+
+    const heicSecret = 'HEIC iPhone photo -> Deepwater VG v3 round-trip!';
+    await page.getByTestId('payload-message-input').fill(heicSecret);
+    await page.getByTestId('inject-key-input').fill(STRONG_PASSPHRASE);
+    await page.getByTestId('run-attack-btn').click();
+    await expect(page.getByTestId('output-lab')).toBeVisible({ timeout: 20000 });
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByTestId('export-png-btn').click()
+    ]);
+    const savedPath = await download.path();
+
+    await page.getByTestId('top-tab-decode').click();
+    await page.locator('#decode-file-input').setInputFiles(savedPath!);
+    await page.getByTestId('decode-key-input').fill(STRONG_PASSPHRASE);
+    await page.getByTestId('decode-run-btn').click();
+
+    await expect(page.getByTestId('decode-plaintext')).toHaveText(heicSecret, { timeout: 20000 });
+    await expect(page.getByTestId('decode-meta')).toContainText('VG v3 AUTHENTICATED');
+    expect(externalRequests).toEqual([]);
+    expect(cspErrors).toEqual([]);
   });
 
   test('rejects unsupported file formats and unsuitable tiny covers cleanly with no LSB fallback', async ({

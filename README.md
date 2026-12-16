@@ -80,7 +80,7 @@ Success in one property never implies success in another:
 | **Honest Steganalysis Suite (V3 §10)** | `Ghost-Plane0 AUC = 1.000`, `Fringe-Plane2 AUC = 1.000`, `Ghost-RS AUC = 1.000`, `M7-DCT AUC = 1.000` (proves detectors work & prevents overclaiming) | `tests/gates/gate-v3-steganalysis.test.ts` |
 | **Property-Based Round-Trips (GATE-A)** | 10,000 randomized VG v1 + VG v2 + 250 KB on 1400² stress + M6 + UTF-8 BOM regression (dynamic seed, replayable via `GATE_A_SEED`) | `tests/gates/gate-a-roundtrip.test.ts` |
 | **Core Coverage & Mutation Score** | `src/core/deepwater` `95.97%` statements / `100%` functions; **23/23 (`100%`)** core mutants killed (`>= 65%` gate) | `vitest.config.ts` & `scripts/mutation-test.ts` |
-| **Production Bundle & Zero-Network CSP** | **`109.00 KB` gzipped** (`31.1%` of 350 KB budget, including Argon2id WASM & 9 self-hosted WOFF2 fonts); `0` external network requests & `0` CSP violations verified in Playwright | `scripts/check-bundle-size.ts` & `tests/e2e/spectre.e2e.spec.ts` |
+| **Production Bundle & Zero-Network CSP** | **`110.15 KB` gzipped** core (`31.5%` of 350 KB budget, Argon2id WASM & 9 self-hosted WOFF2 fonts included) + `699.79 KB` lazy on-demand HEIC WASM codec; `0` external network requests & `0` CSP violations verified in Playwright | `scripts/check-bundle-size.ts` & `tests/e2e/spectre.e2e.spec.ts` |
 | **Browser E2E & Accessibility (GATE-F, H)** | M7 Deepwater → PNG export → native MozJPEG Q80 → fresh-context auto-decode; 0 critical/serious axe-core violations (Dark & Light); 0 horizontal overflow @ 360px | `tests/e2e/spectre.e2e.spec.ts` |
 
 > **Corpus scope note:** CI runs our deterministic 10-class corpus (`tests/helpers/corpus.ts`) on every PR/push so builds remain self-contained; our retained real-image evaluation ([docs/benchmarks/real-corpus-v3-report.md](docs/benchmarks/real-corpus-v3-report.md), [corpus/manifest.json](corpus/manifest.json)) exercises 180 real/real-derived images (`24` Kodak film scans + `100` ETH Zurich DIV2K DSLR photos + `24` pre-JPEG Q90 + `20` grayscale + `12` Chromium UI/document renders) via `scripts/eval-real-corpus.ts`. Reaching V3-DEEPWATER §7/§8's full 1,000-photo-per-cell scale remains an open benchmark expansion tracked transparently in the report.
@@ -102,7 +102,7 @@ npm run test:mutation  # Executable 23-mutant src/core/ mutation gate (>= 65% re
 Full browser E2E, MozJPEG round-trip, zero-network CSP, and WCAG 2.1 AA accessibility checks:
 
 ```bash
-npm run build          # Strict TypeScript check + Vite production bundle (~109.0 KB gzipped)
+npm run build          # Strict TypeScript check + Vite production bundle (~110.2 KB core gzipped + lazy HEIC WASM)
 npm run check:bundle   # Enforced <= 350 KB gzipped bundle size budget
 npm run test:e2e       # Playwright E2E + MozJPEG Q80 auto-decode + axe-core Dark/Light + 360px
 npm run test:all       # Full pipeline (verify:light + build + test:e2e)

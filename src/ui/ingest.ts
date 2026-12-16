@@ -2,16 +2,18 @@ import { MAX_DECODE_PIXELS, MAX_FILE_BYTES, MAX_WORKING_DIM } from '../core/cons
 import { computeWorkingDimensions, flattenOpaqueRgba } from '../core/imageops/normalize.ts';
 import { StegoError, type PixelBuffer } from '../core/types.ts';
 import { STRINGS } from '../strings.ts';
+import { decodeHeicBytes, HEIC_MIME_TYPES, isHeifMagic, isLikelyHeicFile } from './heic.ts';
 import { createUploadIcon } from './icons.ts';
 
 const ALLOWED_MIME_PREFIXES = new Set([
   'image/png',
   'image/jpeg',
   'image/webp',
-  'image/avif'
+  'image/avif',
+  ...HEIC_MIME_TYPES
 ]);
 
-const ALLOWED_EXTENSIONS = /\.(png|jpe?g|webp|avif)$/i;
+const ALLOWED_EXTENSIONS = /\.(png|jpe?g|webp|avif|heic|heif)$/i;
 
 export interface IngestedImage {
   fileName: string;
@@ -57,7 +59,7 @@ function hasValidImageMagic(bytes: Uint8Array): boolean {
   ) {
     return true;
   }
-  // AVIF / HEIF: ....ftyp(avif|avis|mif1)
+  // AVIF / HEIC / HEIF: ....ftyp(avif|avis|heic|heix|hevc|hevx|mif1|msf1|...)
   if (
     bytes.length >= 12 &&
     bytes[4] === 0x66 &&
@@ -66,7 +68,7 @@ function hasValidImageMagic(bytes: Uint8Array): boolean {
     bytes[7] === 0x70
   ) {
     const brand = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
-    if (brand === 'avif' || brand === 'avis' || brand === 'mif1') {
+    if (brand === 'avif' || brand === 'avis' || isHeifMagic(bytes)) {
       return true;
     }
   }
@@ -83,18 +85,26 @@ export async function validateImageFile(file: File): Promise<void> {
     return;
   }
   // Sniff magic bytes to support valid extensionless image files (e.g., mobile shares, temp downloads)
-  const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
   if (!hasValidImageMagic(head)) {
     throw new StegoError('INVALID_IMAGE', STRINGS.ingest.errUnsupportedType);
   }
 }
 
-async function decodeToBitmapOrImage(
+async function canvasToPreviewUrl(canvas: HTMLCanvasElement, fallbackFile: File): Promise<string> {
+  const blob = await new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((b) => resolve(b), 'image/png');
+  });
+  return URL.createObjectURL(blob ?? fallbackFile);
+}
+
+async function decodeToCanvasSource(
   file: File
 ): Promise<{
-  source: ImageBitmap | HTMLImageElement;
+  source: ImageBitmap | HTMLImageElement | HTMLCanvasElement;
   width: number;
   height: number;
+  needsCanvasPreview: boolean;
   cleanup: () => void;
 }> {
   if (typeof createImageBitmap === 'function') {
@@ -107,10 +117,11 @@ async function decodeToBitmapOrImage(
         source: bitmap,
         width: bitmap.width,
         height: bitmap.height,
+        needsCanvasPreview: false,
         cleanup: () => bitmap.close()
       };
     } catch {
-      // Fall through to HTMLImageElement fallback
+      // Fall through to HTMLImageElement / HEIC WASM fallback
     }
   }
 
@@ -126,12 +137,46 @@ async function decodeToBitmapOrImage(
       source: img,
       width: img.naturalWidth,
       height: img.naturalHeight,
+      needsCanvasPreview: false,
       cleanup: () => URL.revokeObjectURL(url)
     };
   } catch {
     URL.revokeObjectURL(url);
+  }
+
+  // Lazy-loaded local libheif WASM fallback for HEIC / HEIF in Chrome, Firefox, and Edge
+  const head = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  if (!isLikelyHeicFile(file, head)) {
     throw new StegoError('INVALID_IMAGE', STRINGS.ingest.errDecodeFailed);
   }
+
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  const decoded = await decodeHeicBytes(rawBytes, MAX_DECODE_PIXELS);
+  const srcCanvas = document.createElement('canvas');
+  srcCanvas.width = decoded.width;
+  srcCanvas.height = decoded.height;
+  const srcCtx = srcCanvas.getContext('2d', { colorSpace: 'srgb' });
+  if (!srcCtx) {
+    throw new StegoError('INVALID_IMAGE', STRINGS.ingest.errDecodeFailed);
+  }
+  srcCtx.putImageData(
+    new ImageData(new Uint8ClampedArray(decoded.data), decoded.width, decoded.height, {
+      colorSpace: 'srgb'
+    }),
+    0,
+    0
+  );
+
+  return {
+    source: srcCanvas,
+    width: decoded.width,
+    height: decoded.height,
+    needsCanvasPreview: true,
+    cleanup: () => {
+      srcCanvas.width = 0;
+      srcCanvas.height = 0;
+    }
+  };
 }
 
 /**
@@ -145,7 +190,7 @@ export async function ingestImageFile(
 ): Promise<IngestedImage> {
   await validateImageFile(file);
 
-  const decoded = await decodeToBitmapOrImage(file);
+  const decoded = await decodeToCanvasSource(file);
   try {
     const originalWidth = decoded.width;
     const originalHeight = decoded.height;
@@ -195,7 +240,9 @@ export async function ingestImageFile(
       ? flattenOpaqueRgba({ width: targetW, height: targetH, data: imgData.data })
       : { width: targetW, height: targetH, data: new Uint8ClampedArray(imgData.data) };
 
-    const previewUrl = URL.createObjectURL(file);
+    const previewUrl = decoded.needsCanvasPreview
+      ? await canvasToPreviewUrl(canvas, file)
+      : URL.createObjectURL(file);
 
     return {
       fileName: file.name,
@@ -284,7 +331,7 @@ export function createDropzone(config: {
   input.id = `${config.id}-file-input`;
   input.className = 'sr-only';
   input.tabIndex = -1;
-  input.accept = 'image/png,image/jpeg,image/webp,image/avif';
+  input.accept = 'image/png,image/jpeg,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
   input.setAttribute('aria-label', config.ariaLabel);
 
   // Loaded preview card (replaces dropzone cleanly while image is loaded)

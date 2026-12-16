@@ -42,6 +42,7 @@
     "vitest": "^3.0.9"
   },
   "dependencies": {
-    "hash-wasm": "^4.13.0"
+    "hash-wasm": "^4.13.0",
+    "libheif-js": "^1.23.7"
   }
 }
