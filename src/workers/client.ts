@@ -29,8 +29,18 @@ function nextFrameYield(): Promise<void> {
   });
 }
 
+function canUseModuleWorkers(): boolean {
+  if (workersDisabled || typeof Worker === 'undefined') return false;
+  // Browsers block module Workers on file:// origins (standalone offline HTML); fall back cleanly
+  if (typeof location !== 'undefined' && location.protocol === 'file:') {
+    workersDisabled = true;
+    return false;
+  }
+  return true;
+}
+
 function getEmbedWorker(): Worker | null {
-  if (workersDisabled || typeof Worker === 'undefined') return null;
+  if (!canUseModuleWorkers()) return null;
   if (!embedWorker) {
     try {
       embedWorker = new Worker(new URL('./embed.worker.ts', import.meta.url), {
@@ -45,7 +55,7 @@ function getEmbedWorker(): Worker | null {
 }
 
 function getDecodeWorker(): Worker | null {
-  if (workersDisabled || typeof Worker === 'undefined') return null;
+  if (!canUseModuleWorkers()) return null;
   if (!decodeWorker) {
     try {
       decodeWorker = new Worker(new URL('./decode.worker.ts', import.meta.url), {

@@ -2,6 +2,17 @@
 
 All notable changes to **SPECTRE//STEGO (KNOCKKNOCK)** are documented in this file.
 
+## [3.1.0] - 2026-12-17 — Precision Redesign, HEIC Support & Bulletproof Offline Releases
+
+### Highlights
+- **Precision Instrument UI Redesign (`PR #12`):** Rebuilt Embed, Output Lab, Decode, and Field Manual with self-hosted `Jost`, `Barlow`, and `SUSE Mono` WOFF2 fonts, Obsidian Dark & Paper Light themes, simplified top-level hierarchy, and guided 6-cell recovery diagnostics.
+- **100% Local `.heic` / `.heif` Support (`PR #14`):** Accepts iPhone `.heic` / `.heif` images via native Safari fast-path (`0 KB` extra) or lazy-loaded on-demand `libheif-js` WASM fallback on Chrome/Firefox/Edge with canvas PNG previews, pre-allocation 40 MP zip-bomb guard, and strict `connect-src 'none'` compliance.
+- **Orthogonal DC Headroom Shift & 180-Image Real Corpus (`PR #11`):** Eliminated rail-clipping loss on bright highlights (`384/384 = 100%` across Kodak 24 + DIV2K 100 + Pre-JPEG + Grayscale + UI captures across PNG, MozJPEG Q95–Q80, `libjpeg-turbo` Q80, and `2× Q85`).
+- **Fixed Offline Release Packaging & Double-Clickable `file://` Build (`PR #15`):**
+  - Replaced Windows-separator ZIPs (`assets\...`) with a verified pure-Node POSIX forward-slash (`/`) ZIP builder (`scripts/build-release.ts`) asserting zero `\` characters in central-directory entries.
+  - Added `knockknock-v3.1.0-standalone.html` — a single self-contained HTML file with SHA-256 script CSP hashing (`connect-src 'none'`) and clean `file://` worker fallback so users can double-click it directly off a folder or flash drive without a local HTTP server or `Ctrl+S`.
+- **UTF-8 BOM Regression Fix (`PR #10`):** Preserved leading/embedded/trailing `U+FEFF` across VG v1/v2/v3 (`ignoreBOM: true`) and expanded core mutation suite to `23/23 (100%)`.
+
 ## [3.0.0] - 2026-12-15 — DEEPWATER
 
 ### Transform-Domain Robustness (`M7 Deepwater`, Default)

@@ -8,7 +8,9 @@
 
 ![KNOCKKNOCK (SPECTRE//STEGO v3.0 Deepwater) — Obsidian Dark UI with real lighthouse photo, JPEG Q80 self-check passed, and lossless PNG export](docs/assets/hero-dark.png)
 
-**KNOCKKNOCK** (`SPECTRE//STEGO` v3.0.0 — Deepwater) is a zero-backend, self-hosted, 100% client-side steganographic suite running locally via WebAssembly (**Argon2id 64 MiB**), WebCrypto (**HKDF-SHA-256** + dual **AES-256-GCM**), Canvas 2D, and Web Workers under a strict `connect-src 'none'` Content Security Policy. No images, passphrases, or payloads ever leave your browser tab.
+**KNOCKKNOCK** (`SPECTRE//STEGO` v3.1.0 — Deepwater) is a zero-backend, self-hosted, 100% client-side steganographic suite running locally via WebAssembly (**Argon2id 64 MiB** + lazy on-demand **libheif** for `.heic`/`.heif`), WebCrypto (**HKDF-SHA-256** + dual **AES-256-GCM**), Canvas 2D, and Web Workers under a strict `connect-src 'none'` Content Security Policy. No images, passphrases, or payloads ever leave your browser tab.
+
+> **Offline / USB / Air-Gapped Use:** Download **`knockknock-v3.1.0-standalone.html`** from [GitHub Releases](https://github.com/varien199x/KNOCKKNOCK/releases/latest) and double-click it directly (`file://`, zero local server required — no browser `Ctrl+S` needed), or download the POSIX **`knockknock-v3.1.0-offline.zip`** to self-host via `python3 -m http.server`.
 
 ---
 
