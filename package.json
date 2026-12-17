@@ -1,12 +1,14 @@
 {
   "name": "spectre-stego",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "type": "module",
   "description": "SPECTRE//STEGO v3 Deepwater — Zero-backend, client-side transform-domain (JPEG Q80 robust) & spatial authenticated steganographic suite (VG v3 / v2 / v1)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:standalone": "vite build --config vite.standalone.config.ts",
+    "build:release": "tsx scripts/build-release.ts",
     "check:bundle": "tsx scripts/check-bundle-size.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
@@ -39,6 +41,7 @@
     "typescript": "^5.8.2",
     "typescript-eslint": "^8.76.0",
     "vite": "^6.2.2",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^3.0.9"
   },
   "dependencies": {
